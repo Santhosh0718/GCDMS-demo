@@ -34,7 +34,7 @@ const SAMPLE_NOTIFICATIONS = [
     title: 'Low Stock Alert: 19 kg Commercial',
     meta: '28 full cylinders remaining (threshold: 40)',
     time: '45m ago',
-    to: '/cylinder-stock',
+    to: '/daily-allocation',
   },
   {
     id: 'n-3',
@@ -48,18 +48,13 @@ const SAMPLE_NOTIFICATIONS = [
 const QUICK_JUMP_ITEMS = [
   { label: 'Admin Dashboard', hint: 'KPIs & dispatch overview', to: '/' },
   {
-    label: 'Delivery Boy Management',
-    hint: 'Personnel, routes & vehicles',
+    label: 'Delivery Boys & User Management',
+    hint: 'Personnel, KYC & portal users',
     to: '/delivery-boys',
   },
   {
-    label: 'Cylinder Stock Management',
-    hint: 'Full, empty & defective SKUs',
-    to: '/cylinder-stock',
-  },
-  {
-    label: 'Daily Allocation',
-    hint: 'Issue full cylinders to routes',
+    label: 'Daily Allocation & Godown Stock',
+    hint: 'Manage godown stock & issue to routes',
     to: '/daily-allocation',
   },
   {
@@ -94,13 +89,13 @@ const QUICK_ACTIONS = [
   },
   {
     label: 'Receive Refilled Stock',
-    hint: 'Update warehouse full cylinders',
+    hint: 'Update godown full cylinders',
     icon: PackagePlus,
-    to: '/cylinder-stock',
+    to: '/daily-allocation',
   },
   {
     label: 'Add Delivery Boy',
-    hint: 'Onboard driver & vehicle',
+    hint: 'Onboard driver with KYC',
     icon: UserPlus,
     to: '/delivery-boys',
   },
@@ -112,9 +107,9 @@ const QUICK_ACTIONS = [
   },
   {
     label: 'Create Agency User',
-    hint: 'Assign users to an agency',
+    hint: 'Assign portal users to an agency',
     icon: UserCog,
-    to: '/users',
+    to: '/delivery-boys?tab=users',
   },
   {
     label: 'Login Screen Preview',

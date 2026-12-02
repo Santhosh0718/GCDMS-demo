@@ -19,6 +19,9 @@ export default function ChartCard({
   emptyMessage = 'No chart data available for the selected range.',
   footer,
 }) {
+  const compactHeight =
+    typeof height === 'number' ? Math.max(170, Math.round(height * 0.78)) : height;
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -63,7 +66,7 @@ export default function ChartCard({
 
       <div className="gcdms-card__body flex-grow-1 d-flex flex-column justify-content-center">
         {loading ? (
-          <LoadingSkeleton variant="chart" height={height} />
+          <LoadingSkeleton variant="chart" height={compactHeight} />
         ) : empty || series.length === 0 ? (
           <EmptyState
             icon={BarChart3}
@@ -75,7 +78,7 @@ export default function ChartCard({
             type={type}
             series={series}
             options={options}
-            height={height}
+            height={compactHeight}
             width="100%"
           />
         )}

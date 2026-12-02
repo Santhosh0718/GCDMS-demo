@@ -3,6 +3,9 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import Tooltip from './Tooltip';
 
+let openModalCount = 0;
+let previousBodyOverflow = '';
+
 export default function AnimatedModal({
   open,
   onClose,
@@ -18,6 +21,12 @@ export default function AnimatedModal({
   useEffect(() => {
     if (!open) return undefined;
 
+    if (openModalCount === 0) {
+      previousBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
+    openModalCount += 1;
+
     const handleEscape = (event) => {
       if (event.key === 'Escape' && !disableClose) {
         onClose?.();
@@ -25,7 +34,13 @@ export default function AnimatedModal({
     };
 
     document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('keydown', handleEscape);
+      openModalCount = Math.max(0, openModalCount - 1);
+      if (openModalCount === 0) {
+        document.body.style.overflow = previousBodyOverflow;
+      }
+    };
   }, [open, disableClose, onClose]);
 
   const sizeClass =

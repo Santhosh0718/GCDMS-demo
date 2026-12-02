@@ -8,11 +8,9 @@ import {
   ClipboardCheck,
   Flame,
   LayoutDashboard,
-  Package,
   PanelLeftClose,
   PanelLeftOpen,
   Truck,
-  UserCog,
   Users,
   X,
 } from 'lucide-react';
@@ -35,17 +33,12 @@ const NAV_SECTIONS = [
     items: [
       {
         to: '/delivery-boys',
-        label: 'Delivery Boys',
+        label: 'Delivery Boys & Users',
         icon: Users,
       },
       {
-        to: '/cylinder-stock',
-        label: 'Cylinder Stock',
-        icon: Package,
-      },
-      {
         to: '/daily-allocation',
-        label: 'Daily Allocation',
+        label: 'Daily Allocation & Stock',
         icon: Truck,
       },
       {
@@ -57,17 +50,12 @@ const NAV_SECTIONS = [
     ],
   },
   {
-    label: 'Agency & Access',
+    label: 'Agency',
     items: [
       {
         to: '/agencies',
         label: 'Agency Management',
         icon: Building2,
-      },
-      {
-        to: '/users',
-        label: 'User Management',
-        icon: UserCog,
       },
     ],
   },
@@ -132,7 +120,7 @@ function SidebarNavContent({
                     />
                   )}
                   <span className="gcdms-nav-icon" aria-hidden="true">
-                    <Icon size={18} strokeWidth={2} />
+                    <Icon size={15} strokeWidth={2} />
                   </span>
                   {!collapsed && (
                     <span className="text-truncate">{item.label}</span>
@@ -172,7 +160,7 @@ function SidebarNavContent({
           <div className="d-flex align-items-center justify-content-between mb-1">
             <span
               className="fw-bold"
-              style={{ fontSize: '0.74rem', color: '#ffffff' }}
+              style={{ fontSize: '0.68rem', color: '#ffffff' }}
             >
               Shift Reconciliation
             </span>
@@ -183,9 +171,9 @@ function SidebarNavContent({
           <p
             className="mb-0"
             style={{
-              fontSize: '0.73rem',
+              fontSize: '0.66rem',
               color: 'rgba(255,255,255,0.78)',
-              lineHeight: 1.4,
+              lineHeight: 1.35,
             }}
           >
             Review pending delivery boy returns before closing depot shift.
@@ -252,13 +240,13 @@ export default function Sidebar({
         className="gcdms-sidebar d-none d-lg-flex"
         aria-label="Desktop sidebar"
         initial={false}
-        animate={{ width: collapsed ? 80 : 266 }}
+        animate={{ width: collapsed ? 64 : 214 }}
         transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
       >
         <div className="gcdms-sidebar__brand">
           <div className="d-flex align-items-center gap-2 overflow-hidden">
             <span className="gcdms-brand-mark" aria-hidden="true">
-              <Flame size={19} strokeWidth={2.2} />
+              <Flame size={16} strokeWidth={2.2} />
             </span>
             <AnimatePresence initial={false}>
               {!collapsed && (

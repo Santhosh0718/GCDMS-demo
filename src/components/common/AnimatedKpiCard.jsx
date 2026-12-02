@@ -167,7 +167,7 @@ export default function AnimatedKpiCard({
             }}
             aria-hidden="true"
           >
-            <Icon size={19} strokeWidth={2} />
+            <Icon size={15} strokeWidth={2} />
           </span>
         )}
       </div>

@@ -34,6 +34,7 @@ export default function InteractiveDataTable({
   data = [],
   rowKey = 'id',
   selectedRowKey,
+  getRowClassName,
   loading = false,
   error = null,
   onRetry,
@@ -185,8 +186,11 @@ export default function InteractiveDataTable({
     return pages;
   }, [safePage, totalPages]);
 
+  const selectCol = columns.find((col) => col.key === 'select');
   const actionCol = columns.find((col) => col.key === 'actions');
-  const dataCols = columns.filter((col) => col.key !== 'actions');
+  const dataCols = columns.filter(
+    (col) => col.key !== 'actions' && col.key !== 'select',
+  );
 
   const renderCellValue = (col, row, rowIndex) => {
     const rawValue = row[col.key];
@@ -382,7 +386,9 @@ export default function InteractiveDataTable({
                               : undefined
                         }
                       >
-                        {col.sortable ? (
+                        {col.renderHeader ? (
+                          col.renderHeader(visibleData)
+                        ) : col.sortable ? (
                           <Tooltip
                             content={
                               isSorted
@@ -431,12 +437,18 @@ export default function InteractiveDataTable({
                     key === activeSelectedKey;
                   const clickable = typeof onRowClick === 'function';
 
+                  const customRowClass =
+                    typeof getRowClassName === 'function'
+                      ? getRowClassName(row, rowIndex)
+                      : '';
+
                   return (
                     <tr
                       key={key}
                       className={[
                         clickable ? 'gcdms-table-row--clickable' : '',
                         isSelected ? 'gcdms-grid-row--selected' : '',
+                        customRowClass,
                       ]
                         .filter(Boolean)
                         .join(' ')}
@@ -497,6 +509,11 @@ export default function InteractiveDataTable({
                 key === activeSelectedKey;
               const clickable = typeof onRowClick === 'function';
 
+              const customRowClass =
+                typeof getRowClassName === 'function'
+                  ? getRowClassName(row, rowIndex)
+                  : '';
+
               return (
                 <div
                   key={key}
@@ -504,6 +521,7 @@ export default function InteractiveDataTable({
                     'gcdms-mobile-grid-card',
                     clickable ? 'gcdms-table-row--clickable' : '',
                     isSelected ? 'gcdms-grid-row--selected' : '',
+                    customRowClass,
                   ]
                     .filter(Boolean)
                     .join(' ')}
@@ -513,6 +531,16 @@ export default function InteractiveDataTable({
                       : () => setInternalSelectedKey(key)
                   }
                 >
+                  {selectCol && (
+                    <div className="d-flex align-items-center justify-content-between mb-2 pb-2 border-bottom">
+                      <span className="gcdms-mobile-grid-field__label">
+                        Select Row
+                      </span>
+                      {selectCol.render
+                        ? selectCol.render(row[selectCol.key], row, rowIndex)
+                        : null}
+                    </div>
+                  )}
                   {dataCols.map((col) => (
                     <div key={col.key} className="gcdms-mobile-grid-field">
                       <span className="gcdms-mobile-grid-field__label">

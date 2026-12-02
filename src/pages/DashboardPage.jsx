@@ -1,118 +1,281 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  AlertTriangle,
-  ArrowLeftRight,
-  ArrowUpRight,
+  Award,
   CheckCircle2,
-  ClipboardCheck,
-  Eye,
   Package,
-  Plus,
   RefreshCw,
-  ShieldCheck,
-  Sparkles,
+  RotateCcw,
   Truck,
+  Undo2,
 } from 'lucide-react';
 import ModernPageHeader from '../components/layout/ModernPageHeader';
 import AnimatedKpiCard from '../components/common/AnimatedKpiCard';
 import StatusBadge from '../components/common/StatusBadge';
 import InteractiveDataTable from '../components/common/InteractiveDataTable';
 import ChartCard from '../components/common/ChartCard';
-import DetailDrawer from '../components/common/DetailDrawer';
-import ProgressIndicator from '../components/common/ProgressIndicator';
-import ConfirmationDialog from '../components/common/ConfirmationDialog';
+import FormField from '../components/common/FormField';
 import Tooltip from '../components/common/Tooltip';
 import { useToast } from '../context/toastStore';
 import {
-  DASHBOARD_TREND_BY_RANGE,
-  INITIAL_ALLOCATIONS,
-  INITIAL_STOCK_SKUS,
-  INITIAL_TRANSACTIONS,
-  LOW_STOCK_ALERTS,
-  WAREHOUSE_STOCK_SPLIT,
+  DASHBOARD_SRS_MOVEMENTS,
+  INITIAL_DELIVERY_BOYS,
 } from '../data/mockGcdmsData';
 
-const QUEUE_FILTER_TABS = [
-  { key: 'all', label: 'All' },
-  { key: 'pending', label: 'Pending' },
-  { key: 'in_progress', label: 'In Progress' },
-  { key: 'discrepancy', label: 'Variance' },
-  { key: 'approved', label: 'Approved' },
+const DEFAULT_FROM_DATE = '2026-11-26';
+const DEFAULT_TO_DATE = '2026-12-02';
+
+const VIEW_BY_OPTIONS = [
+  { key: 'day', label: 'Day' },
+  { key: 'week', label: 'Week' },
+  { key: 'month', label: 'Month' },
 ];
 
-export default function DashboardPage() {
-  const navigate = useNavigate();
-  const { showToast } = useToast();
-  const [trendRange, setTrendRange] = useState('14d');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [allocations, setAllocations] = useState(INITIAL_ALLOCATIONS);
-  const [selectedAllocation, setSelectedAllocation] = useState(null);
-  const [confirmApproveTarget, setConfirmApproveTarget] = useState(null);
-  const [approving, setApproving] = useState(false);
+const MEDAL_STYLES = [
+  {
+    rank: '1st',
+    bg: '#FEF3C7',
+    color: '#B45309',
+    border: '#F59E0B',
+  },
+  {
+    rank: '2nd',
+    bg: '#E2E8F0',
+    color: '#334155',
+    border: '#94A3B8',
+  },
+  {
+    rank: '3rd',
+    bg: '#FFEDD5',
+    color: '#9A3412',
+    border: '#EA580C',
+  },
+];
 
-  const totalTrackedCylinders = useMemo(
-    () => WAREHOUSE_STOCK_SPLIT.reduce((sum, item) => sum + item.count, 0),
+function formatDayLabel(isoDate) {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: '2-digit',
+    timeZone: 'UTC',
+  }).format(dt);
+}
+
+function getWeekBucket(isoDate) {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const dayOfWeek = dt.getUTCDay();
+  const diffToMon = (dayOfWeek + 6) % 7;
+  dt.setUTCDate(dt.getUTCDate() - diffToMon);
+  const key = dt.toISOString().slice(0, 10);
+  return {
+    key,
+    label: `Wk of ${formatDayLabel(key)}`,
+  };
+}
+
+function getMonthBucket(isoDate) {
+  const [y, m] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, 1));
+  return {
+    key: isoDate.slice(0, 7),
+    label: new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(dt),
+  };
+}
+
+function shiftIsoDate(isoDate, deltaDays) {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
+
+function formatDelta(current, previous) {
+  if (previous <= 0) {
+    return current > 0
+      ? { label: '▲ +100% vs prev period', isUp: true }
+      : { label: '0.0% vs prev period', isUp: null };
+  }
+  const pct = ((current - previous) / previous) * 100;
+  const rounded = Math.abs(pct).toFixed(1);
+  if (pct > 0.05) {
+    return { label: `▲ +${rounded}% vs prev period`, isUp: true };
+  }
+  if (pct < -0.05) {
+    return { label: `▼ -${rounded}% vs prev period`, isUp: false };
+  }
+  return { label: '0.0% vs prev period', isUp: null };
+}
+
+export default function DashboardPage() {
+  const { showToast } = useToast();
+
+  const [fromDate, setFromDate] = useState(DEFAULT_FROM_DATE);
+  const [toDate, setToDate] = useState(DEFAULT_TO_DATE);
+  const [selectedDeliveryBoy, setSelectedDeliveryBoy] = useState('all');
+  const [viewBy, setViewBy] = useState('day');
+  const [selectedRowKey, setSelectedRowKey] = useState(null);
+
+  const deliveryBoyOptions = useMemo(
+    () =>
+      INITIAL_DELIVERY_BOYS.filter((d) =>
+        DASHBOARD_SRS_MOVEMENTS.some((m) => m.deliveryBoyId === d.id),
+      ),
     [],
   );
 
-  const pendingCount = useMemo(
-    () =>
-      allocations.filter(
-        (item) => item.status === 'pending' || item.status === 'discrepancy',
-      ).length,
-    [allocations],
-  );
+  const normalizedRange = useMemo(() => {
+    if (fromDate && toDate && fromDate > toDate) {
+      return { start: toDate, end: fromDate };
+    }
+    return { start: fromDate || '2026-01-01', end: toDate || '2026-12-31' };
+  }, [fromDate, toDate]);
 
-  const trendData = DASHBOARD_TREND_BY_RANGE[trendRange];
+  const filteredRecords = useMemo(() => {
+    return DASHBOARD_SRS_MOVEMENTS.filter((row) => {
+      const inRange =
+        row.date >= normalizedRange.start && row.date <= normalizedRange.end;
+      const matchesBoy =
+        selectedDeliveryBoy === 'all' ||
+        row.deliveryBoyId === selectedDeliveryBoy;
+      return inRange && matchesBoy;
+    });
+  }, [normalizedRange, selectedDeliveryBoy]);
 
-  const trendSeries = useMemo(
+  const previousRecords = useMemo(() => {
+    const [sy, sm, sd] = normalizedRange.start.split('-').map(Number);
+    const [ey, em, ed] = normalizedRange.end.split('-').map(Number);
+    const startMs = Date.UTC(sy, sm - 1, sd);
+    const endMs = Date.UTC(ey, em - 1, ed);
+    const spanDays = Math.max(1, Math.round((endMs - startMs) / 86400000) + 1);
+    const prevEnd = shiftIsoDate(normalizedRange.start, -1);
+    const prevStart = shiftIsoDate(normalizedRange.start, -spanDays);
+
+    return DASHBOARD_SRS_MOVEMENTS.filter((row) => {
+      const inPrev = row.date >= prevStart && row.date <= prevEnd;
+      const matchesBoy =
+        selectedDeliveryBoy === 'all' ||
+        row.deliveryBoyId === selectedDeliveryBoy;
+      return inPrev && matchesBoy;
+    });
+  }, [normalizedRange, selectedDeliveryBoy]);
+
+  const kpiSummary = useMemo(() => {
+    const sumMetrics = (rows) =>
+      rows.reduce(
+        (acc, r) => {
+          acc.issued += r.issued;
+          acc.delivered += r.delivered;
+          acc.emptyReturned += r.emptyReturned;
+          acc.fullReturned += r.fullReturned;
+          return acc;
+        },
+        { issued: 0, delivered: 0, emptyReturned: 0, fullReturned: 0 },
+      );
+
+    const curr = sumMetrics(filteredRecords);
+    const prev = sumMetrics(previousRecords);
+
+    return {
+      curr,
+      deltas: {
+        issued: formatDelta(curr.issued, prev.issued),
+        delivered: formatDelta(curr.delivered, prev.delivered),
+        emptyReturned: formatDelta(curr.emptyReturned, prev.emptyReturned),
+        fullReturned: formatDelta(curr.fullReturned, prev.fullReturned),
+      },
+    };
+  }, [filteredRecords, previousRecords]);
+
+  const periodBuckets = useMemo(() => {
+    const bucketMap = new Map();
+    const sorted = [...filteredRecords].sort((a, b) =>
+      a.date.localeCompare(b.date),
+    );
+
+    for (const row of sorted) {
+      let bucket;
+      if (viewBy === 'week') {
+        bucket = getWeekBucket(row.date);
+      } else if (viewBy === 'month') {
+        bucket = getMonthBucket(row.date);
+      } else {
+        bucket = { key: row.date, label: formatDayLabel(row.date) };
+      }
+
+      if (!bucketMap.has(bucket.key)) {
+        bucketMap.set(bucket.key, {
+          key: bucket.key,
+          label: bucket.label,
+          issued: 0,
+          delivered: 0,
+          emptyReturned: 0,
+          fullReturned: 0,
+        });
+      }
+      const entry = bucketMap.get(bucket.key);
+      entry.issued += row.issued;
+      entry.delivered += row.delivered;
+      entry.emptyReturned += row.emptyReturned;
+      entry.fullReturned += row.fullReturned;
+    }
+
+    return Array.from(bucketMap.values());
+  }, [filteredRecords, viewBy]);
+
+  // FR-W-05: Grouped Bar Chart (4 series)
+  const movementBarSeries = useMemo(
     () => [
-      { name: 'Issued Full', data: trendData.issued },
-      { name: 'Empty Returned', data: trendData.returned },
+      {
+        name: 'Full Cylinders Issued',
+        data: periodBuckets.map((b) => b.issued),
+      },
+      {
+        name: 'Full Cylinders Delivered',
+        data: periodBuckets.map((b) => b.delivered),
+      },
+      {
+        name: 'Empty Cylinders Returned',
+        data: periodBuckets.map((b) => b.emptyReturned),
+      },
+      {
+        name: 'Full Cylinders Returned',
+        data: periodBuckets.map((b) => b.fullReturned),
+      },
     ],
-    [trendData],
+    [periodBuckets],
   );
 
-  const trendOptions = useMemo(
+  const movementBarOptions = useMemo(
     () => ({
       chart: {
         toolbar: { show: false },
         fontFamily: 'var(--gcdms-font-sans)',
         zoom: { enabled: false },
-        animations: {
-          enabled: true,
-          speed: 550,
+      },
+      colors: ['#0251B0', '#16865B', '#0284C7', '#E9A23B'],
+      plotOptions: {
+        bar: {
+          horizontal: false,
+          columnWidth: '62%',
+          borderRadius: 4,
         },
       },
-      colors: ['#0251B0', '#0284C7'],
       dataLabels: { enabled: false },
-      stroke: {
-        curve: 'smooth',
-        width: [3, 2.5],
-      },
-      fill: {
-        type: 'gradient',
-        gradient: {
-          shadeIntensity: 1,
-          opacityFrom: 0.22,
-          opacityTo: 0.02,
-          stops: [0, 95, 100],
-        },
-      },
+      stroke: { show: true, width: 2, colors: ['transparent'] },
       grid: {
         borderColor: '#D6E0E5',
         strokeDashArray: 4,
-        padding: { left: 6, right: 8 },
       },
       xaxis: {
-        categories: trendData.categories,
+        categories: periodBuckets.map((b) => b.label),
         axisBorder: { show: false },
         axisTicks: { show: false },
-        labels: {
-          style: { colors: '#64748B', fontSize: '12px' },
-        },
+        labels: { style: { colors: '#64748B', fontSize: '12px' } },
       },
       yaxis: {
         labels: {
@@ -125,7 +288,6 @@ export default function DashboardPage() {
         horizontalAlign: 'right',
         fontSize: '12px',
         labels: { colors: '#172B3A' },
-        markers: { size: 6 },
       },
       tooltip: {
         shared: true,
@@ -135,23 +297,117 @@ export default function DashboardPage() {
         },
       },
     }),
-    [trendData.categories],
+    [periodBuckets],
   );
 
-  const skuDonutSeries = useMemo(
-    () => INITIAL_STOCK_SKUS.map((sku) => sku.fullCount),
-    [],
+  // FR-W-06: Deliveries Trend Line Chart
+  const deliveriesLineSeries = useMemo(
+    () => [
+      {
+        name: 'Full Cylinders Delivered',
+        data: periodBuckets.map((b) => b.delivered),
+      },
+    ],
+    [periodBuckets],
   );
 
-  const skuDonutOptions = useMemo(
+  const deliveriesLineOptions = useMemo(
+    () => ({
+      chart: {
+        toolbar: { show: false },
+        fontFamily: 'var(--gcdms-font-sans)',
+        zoom: { enabled: false },
+      },
+      colors: ['#0251B0'],
+      dataLabels: { enabled: false },
+      stroke: {
+        curve: 'smooth',
+        width: 3,
+      },
+      markers: {
+        size: 4,
+        colors: ['#D1FF42'],
+        strokeColors: '#0251B0',
+        strokeWidth: 2,
+      },
+      grid: {
+        borderColor: '#D6E0E5',
+        strokeDashArray: 4,
+      },
+      xaxis: {
+        categories: periodBuckets.map((b) => b.label),
+        axisBorder: { show: false },
+        axisTicks: { show: false },
+        labels: { style: { colors: '#64748B', fontSize: '12px' } },
+      },
+      yaxis: {
+        labels: {
+          style: { colors: '#64748B', fontSize: '12px' },
+          formatter: (val) => `${Math.round(val)}`,
+        },
+      },
+      tooltip: {
+        y: {
+          formatter: (val) => `${val} delivered`,
+        },
+      },
+    }),
+    [periodBuckets],
+  );
+
+  // Aggregated Delivery Boy Performance (drives Donut, Top List, and Performance Grid)
+  const performanceRows = useMemo(() => {
+    const byDriver = new Map();
+    for (const row of filteredRecords) {
+      if (!byDriver.has(row.deliveryBoyId)) {
+        byDriver.set(row.deliveryBoyId, {
+          id: row.deliveryBoyId,
+          deliveryBoy: row.deliveryBoy,
+          vehicleNo: row.vehicleNo,
+          issued: 0,
+          delivered: 0,
+          emptyReturned: 0,
+          fullReturned: 0,
+          status: row.status,
+          deliveredCount: 0,
+          latestDate: row.date,
+        });
+      }
+      const agg = byDriver.get(row.deliveryBoyId);
+      agg.issued += row.issued;
+      agg.delivered += row.delivered;
+      agg.emptyReturned += row.emptyReturned;
+      agg.fullReturned += row.fullReturned;
+      agg.deliveredCount += row.delivered;
+      if (row.date >= agg.latestDate) {
+        agg.latestDate = row.date;
+        agg.status = row.status;
+      }
+    }
+
+    return Array.from(byDriver.values()).sort(
+      (a, b) => b.delivered - a.delivered,
+    );
+  }, [filteredRecords]);
+
+  // FR-W-07: Contribution % Donut Chart
+  const contributionDonutSeries = useMemo(
+    () => performanceRows.map((r) => r.delivered),
+    [performanceRows],
+  );
+
+  const contributionDonutOptions = useMemo(
     () => ({
       chart: {
         fontFamily: 'var(--gcdms-font-sans)',
       },
-      labels: INITIAL_STOCK_SKUS.map((sku) => sku.name),
-      colors: ['#0251B0', '#E9A23B', '#0284C7', '#16865B'],
-      stroke: { width: 2, colors: ['#ffffff'] },
-      dataLabels: { enabled: false },
+      labels: performanceRows.map((r) => r.deliveryBoy),
+      colors: ['#0251B0', '#16865B', '#0284C7', '#E9A23B', '#64748B', '#0EA5E9'],
+      stroke: { width: 2, colors: ['#FFFFFF'] },
+      dataLabels: {
+        enabled: true,
+        formatter: (val) => `${val.toFixed(1)}%`,
+      },
       legend: {
         position: 'bottom',
         fontSize: '12px',
@@ -160,7 +416,7 @@ export default function DashboardPage() {
       plotOptions: {
         pie: {
           donut: {
-            size: '70%',
+            size: '68%',
             labels: {
               show: true,
               name: {
@@ -170,17 +426,17 @@ export default function DashboardPage() {
               },
               value: {
                 show: true,
-                fontSize: '22px',
+                fontSize: '20px',
                 fontWeight: 700,
                 color: '#172B3A',
-                formatter: (val) => Number(val).toLocaleString(),
+                formatter: (val) => `${Number(val).toLocaleString()}`,
               },
               total: {
                 show: true,
-                label: 'Full Units',
+                label: 'Delivered',
                 color: '#64748B',
                 fontSize: '12px',
-                formatter: () => '1,248',
+                formatter: () => kpiSummary.curr.delivered.toLocaleString(),
               },
             },
           },
@@ -188,101 +444,117 @@ export default function DashboardPage() {
       },
       tooltip: {
         y: {
-          formatter: (val) => `${val} full cylinders`,
+          formatter: (val) => {
+            const pct =
+              kpiSummary.curr.delivered > 0
+                ? ((val / kpiSummary.curr.delivered) * 100).toFixed(1)
+                : '0.0';
+            return `${val} delivered (${pct}%)`;
+          },
         },
       },
     }),
-    [],
+    [performanceRows, kpiSummary.curr.delivered],
   );
 
-  const statusCounts = useMemo(() => {
-    const counts = { all: allocations.length };
-    for (const row of allocations) {
-      counts[row.status] = (counts[row.status] || 0) + 1;
-    }
-    return counts;
-  }, [allocations]);
+  const hasCustomFilters =
+    fromDate !== DEFAULT_FROM_DATE ||
+    toDate !== DEFAULT_TO_DATE ||
+    selectedDeliveryBoy !== 'all' ||
+    viewBy !== 'day';
 
-  const filteredAllocations = useMemo(() => {
-    if (statusFilter === 'all') return allocations;
-    return allocations.filter((row) => row.status === statusFilter);
-  }, [allocations, statusFilter]);
-
-  const handleConfirmApproval = () => {
-    if (!confirmApproveTarget) return;
-    setApproving(true);
-    setTimeout(() => {
-      setAllocations((prev) =>
-        prev.map((row) =>
-          row.id === confirmApproveTarget.id
-            ? { ...row, status: 'approved' }
-            : row,
-        ),
-      );
-      if (selectedAllocation?.id === confirmApproveTarget.id) {
-        setSelectedAllocation((prev) =>
-          prev ? { ...prev, status: 'approved' } : prev,
-        );
-      }
-      showToast({
-        type: 'success',
-        title: `Challan ${confirmApproveTarget.id} Approved`,
-        message: `${confirmApproveTarget.deliveryBoy}'s day closing has been reconciled.`,
-      });
-      setApproving(false);
-      setConfirmApproveTarget(null);
-    }, 350);
+  const handleResetFilters = () => {
+    setFromDate(DEFAULT_FROM_DATE);
+    setToDate(DEFAULT_TO_DATE);
+    setSelectedDeliveryBoy('all');
+    setViewBy('day');
   };
 
-  const columns = useMemo(
+  // FR-W-09: Export CSV
+  const handleExportCsv = (rowsToExport) => {
+    const headers = [
+      'Delivery Boy',
+      'Vehicle No.',
+      'Issued',
+      'Delivered',
+      'Empty Returned',
+      'Full Returned',
+      'Status',
+      'Delivered Count',
+    ];
+    const csvLines = [
+      headers.join(','),
+      ...rowsToExport.map((row) =>
+        [
+          `"${String(row.deliveryBoy).replace(/"/g, '""')}"`,
+          `"${row.vehicleNo}"`,
+          row.issued,
+          row.delivered,
+          row.emptyReturned,
+          row.fullReturned,
+          `"${row.status}"`,
+          row.deliveredCount,
+        ].join(','),
+      ),
+    ];
+
+    const blob = new Blob([csvLines.join('\n')], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `gcdms-delivery-boy-performance-${normalizedRange.start}-to-${normalizedRange.end}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    showToast({
+      type: 'success',
+      title: 'CSV Exported',
+      message: `Downloaded performance report for ${rowsToExport.length} delivery boys.`,
+    });
+  };
+
+  // FR-W-09: Exact 8 SRS columns in exact order
+  const performanceColumns = useMemo(
     () => [
       {
-        key: 'id',
-        label: 'Challan ID',
+        key: 'deliveryBoy',
+        label: 'Delivery Boy',
         sortable: true,
-        minWidth: '115px',
+        minWidth: '170px',
         render: (value) => (
-          <span
-            className="font-mono-code fw-semibold px-2 py-1 rounded-2"
-            style={{
-              backgroundColor: 'var(--gcdms-surface-subtle)',
-              color: 'var(--gcdms-primary)',
-            }}
-          >
+          <span className="fw-semibold" style={{ color: 'var(--gcdms-ink)' }}>
             {value}
           </span>
         ),
       },
       {
-        key: 'deliveryBoy',
-        label: 'Delivery Boy',
+        key: 'vehicleNo',
+        label: 'Vehicle No.',
         sortable: true,
-        minWidth: '185px',
-        render: (value, row) => (
-          <div>
-            <div className="fw-semibold" style={{ color: 'var(--gcdms-ink)' }}>
-              {value}
-            </div>
-            <div
-              style={{
-                fontSize: 'var(--gcdms-text-xs)',
-                color: 'var(--gcdms-ink-secondary)',
-              }}
-            >
-              {row.vehicleNo} · {row.shiftTime}
-            </div>
-          </div>
+        minWidth: '140px',
+        render: (value) => (
+          <span className="font-mono-code fw-semibold">{value}</span>
         ),
       },
-      { key: 'zone', label: 'Route / Zone', sortable: true, minWidth: '140px' },
-      { key: 'sku', label: 'Cylinder SKU', sortable: true, minWidth: '150px' },
       {
-        key: 'issuedFull',
-        label: 'Issued Full',
+        key: 'issued',
+        label: 'Issued',
         align: 'right',
         numeric: true,
         sortable: true,
-        minWidth: '110px',
+        minWidth: '95px',
+      },
+      {
+        key: 'delivered',
+        label: 'Delivered',
+        align: 'right',
+        numeric: true,
+        sortable: true,
+        minWidth: '105px',
       },
       {
         key: 'emptyReturned',
@@ -290,59 +562,31 @@ export default function DashboardPage() {
         align: 'right',
         numeric: true,
         sortable: true,
-        minWidth: '130px',
+        minWidth: '135px',
+      },
+      {
+        key: 'fullReturned',
+        label: 'Full Returned',
+        align: 'right',
+        numeric: true,
+        sortable: true,
+        minWidth: '125px',
       },
       {
         key: 'status',
         label: 'Status',
         sortable: true,
-        minWidth: '140px',
+        minWidth: '135px',
         render: (value) => <StatusBadge status={value} />,
       },
       {
-        key: 'actions',
-        label: 'Actions',
+        key: 'deliveredCount',
+        label: 'Delivered Count',
         align: 'right',
-        width: '110px',
-        render: (_, row) => (
-          <div className="d-inline-flex align-items-center justify-content-end gap-1">
-            <Tooltip
-              content={
-                row.status === 'approved'
-                  ? 'Already approved'
-                  : row.status === 'pending'
-                    ? `Approve closing for ${row.id}`
-                    : 'Available once submitted for closing'
-              }
-            >
-              <button
-                type="button"
-                className="btn btn-sm btn-accent-lime gcdms-btn gcdms-btn--sm gcdms-btn--icon"
-                disabled={row.status !== 'pending'}
-                aria-label={`Quick approve ${row.id}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setConfirmApproveTarget(row);
-                }}
-              >
-                <CheckCircle2 size={15} aria-hidden="true" />
-              </button>
-            </Tooltip>
-            <Tooltip content={`Inspect challan ${row.id}`}>
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-secondary gcdms-btn gcdms-btn--sm gcdms-btn--icon"
-                aria-label={`Inspect challan ${row.id}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedAllocation(row);
-                }}
-              >
-                <Eye size={15} aria-hidden="true" />
-              </button>
-            </Tooltip>
-          </div>
-        ),
+        numeric: true,
+        sortable: true,
+        minWidth: '140px',
+        render: (value) => <span className="fw-bold">{value}</span>,
       },
     ],
     [],
@@ -351,224 +595,218 @@ export default function DashboardPage() {
   return (
     <>
       <ModernPageHeader
-        eyebrow={
-          <>
-            <Sparkles size={12} aria-hidden="true" />
-            <span>Live Depot Overview</span>
-          </>
-        }
-        title="Gas Cylinder Operations Command"
-        subtitle="Track warehouse stock health, active delivery allocations, empty cylinder recovery, and pending shift approvals."
-        actions={
-          <>
-            <button
-              type="button"
-              className="btn btn-outline-secondary gcdms-btn gcdms-btn--sm"
-              onClick={() => navigate('/transactions')}
-            >
-              <ArrowLeftRight size={15} aria-hidden="true" />
-              <span>Audit Ledger</span>
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary gcdms-btn gcdms-btn--sm"
-              onClick={() => navigate('/daily-allocation')}
-            >
-              <Plus size={15} aria-hidden="true" />
-              <span>New Allocation</span>
-            </button>
-          </>
-        }
+        title="Admin Dashboard"
+        subtitle="Real-time cylinder movement, deliveries trend, and delivery boy performance."
       />
 
-      {/* Primary KPI Bento Row */}
+      {/* FR-W-03: Dashboard Filters */}
+      <div className="gcdms-card mb-4">
+        <div className="gcdms-card__body py-3">
+          <div className="row g-3 align-items-end">
+            <div className="col-12 col-sm-6 col-lg-3">
+              <FormField id="dash-from-date" label="From Date" className="mb-0">
+                <input
+                  id="dash-from-date"
+                  type="date"
+                  className="form-control gcdms-control"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                />
+              </FormField>
+            </div>
+            <div className="col-12 col-sm-6 col-lg-3">
+              <FormField id="dash-to-date" label="To Date" className="mb-0">
+                <input
+                  id="dash-to-date"
+                  type="date"
+                  className="form-control gcdms-control"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                />
+              </FormField>
+            </div>
+            <div className="col-12 col-sm-6 col-lg-3">
+              <FormField
+                id="dash-delivery-boy"
+                label="Delivery Boy"
+                className="mb-0"
+              >
+                <select
+                  id="dash-delivery-boy"
+                  className="form-select gcdms-control"
+                  value={selectedDeliveryBoy}
+                  onChange={(e) => setSelectedDeliveryBoy(e.target.value)}
+                >
+                  <option value="all">All Delivery Boys</option>
+                  {deliveryBoyOptions.map((boy) => (
+                    <option key={boy.id} value={boy.id}>
+                      {boy.name} ({boy.vehicleNo})
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+            </div>
+            <div className="col-12 col-sm-6 col-lg-3">
+              <div className="d-flex flex-wrap align-items-end justify-content-between gap-2">
+                <div>
+                  <div className="gcdms-form-label">View By</div>
+                  <div
+                    className="gcdms-tabs"
+                    role="group"
+                    aria-label="View By period"
+                  >
+                    {VIEW_BY_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        className={`gcdms-tab-btn ${
+                          viewBy === opt.key ? 'is-active' : ''
+                        }`}
+                        onClick={() => setViewBy(opt.key)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {hasCustomFilters && (
+                  <Tooltip content="Reset dashboard filters to default">
+                    <button
+                      type="button"
+                      className="btn btn-outline-secondary gcdms-btn gcdms-btn--sm"
+                      onClick={handleResetFilters}
+                    >
+                      <RotateCcw size={14} aria-hidden="true" />
+                      <span>Reset</span>
+                    </button>
+                  </Tooltip>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* FR-W-04: Four SRS KPI Tiles */}
       <div className="row g-3 mb-4">
         <div className="col-12 col-sm-6 col-xl-3">
           <AnimatedKpiCard
             index={0}
-            label="Full Cylinders in Warehouse"
-            value="1,248"
-            delta="+64 refilled"
+            label="Full Cylinders Issued"
+            value={kpiSummary.curr.issued}
+            delta={kpiSummary.deltas.issued.label}
             deltaTone="lime"
-            hint="4 active SKUs"
             icon={Package}
             tone="lime"
             surface="blue"
-            onClick={() => navigate('/cylinder-stock')}
           />
         </div>
         <div className="col-12 col-sm-6 col-xl-3">
           <AnimatedKpiCard
             index={1}
-            label="Cylinders Allocated Today"
-            value="312"
-            delta="14 routes"
-            deltaTone="info"
-            hint="Morning & afternoon"
-            icon={Truck}
-            tone="info"
-            onClick={() => navigate('/daily-allocation')}
+            label="Full Cylinders Delivered"
+            value={kpiSummary.curr.delivered}
+            delta={kpiSummary.deltas.delivered.label}
+            deltaTone={
+              kpiSummary.deltas.delivered.isUp === false ? 'danger' : 'success'
+            }
+            icon={CheckCircle2}
+            tone="success"
           />
         </div>
         <div className="col-12 col-sm-6 col-xl-3">
           <AnimatedKpiCard
             index={2}
-            label="Empty Cylinders Collected"
-            value="246"
-            delta="78.8% recovered"
-            deltaTone="success"
-            hint="6 defective held"
+            label="Empty Cylinders Returned"
+            value={kpiSummary.curr.emptyReturned}
+            delta={kpiSummary.deltas.emptyReturned.label}
+            deltaTone={
+              kpiSummary.deltas.emptyReturned.isUp === false
+                ? 'danger'
+                : 'info'
+            }
             icon={RefreshCw}
-            tone="success"
-            onClick={() => navigate('/transactions')}
+            tone="info"
           />
         </div>
         <div className="col-12 col-sm-6 col-xl-3">
           <AnimatedKpiCard
             index={3}
-            label="Pending Day Closings"
-            value={pendingCount}
-            delta="Needs review"
-            deltaTone="warning"
-            hint="1 variance flagged"
-            icon={ClipboardCheck}
+            label="Full Cylinders Returned"
+            value={kpiSummary.curr.fullReturned}
+            delta={kpiSummary.deltas.fullReturned.label}
+            deltaTone={
+              kpiSummary.deltas.fullReturned.isUp === true
+                ? 'warning'
+                : 'success'
+            }
+            icon={Undo2}
             tone="warning"
             surface="tint"
-            onClick={() => navigate('/day-closing')}
           />
         </div>
       </div>
 
-      {/* Analytics Row: Delivery & Return Trends + SKU Distribution */}
+      {/* FR-W-05 & FR-W-06: Cylinder Movement Grouped Bar Chart & Deliveries Trend Line Chart */}
       <div className="row g-3 mb-4">
-        <div className="col-12 col-lg-8">
+        <div className="col-12 col-lg-7">
           <ChartCard
-            title="Delivery & Empty Return Trends"
-            subtitle="Full cylinder dispatches compared against empty recovery across shifts."
-            infoTooltip="Compares daily full cylinders dispatched to routes versus empty cylinders returned at day closing."
-            type="area"
-            series={trendSeries}
-            options={trendOptions}
-            height={285}
-            actions={
-              <div
-                className="gcdms-tabs"
-                role="group"
-                aria-label="Chart date range"
-              >
-                {[
-                  { key: '7d', label: '7D' },
-                  { key: '14d', label: '14D' },
-                  { key: '30d', label: '30D' },
-                ].map((opt) => (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    className={`gcdms-tab-btn ${
-                      trendRange === opt.key ? 'is-active' : ''
-                    }`}
-                    onClick={() => setTrendRange(opt.key)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            }
+            title="Cylinder Movement"
+            subtitle="Full Cylinders Issued, Delivered, Empty Returned, and Full Returned."
+            infoTooltip="Grouped bar chart comparing all four SRS cylinder movement metrics by Day, Week, or Month."
+            type="bar"
+            series={periodBuckets.length > 0 ? movementBarSeries : []}
+            options={movementBarOptions}
+            height={295}
+            empty={periodBuckets.length === 0}
+            emptyMessage="No cylinder movement records found for the selected filters."
           />
         </div>
 
-        <div className="col-12 col-lg-4">
+        <div className="col-12 col-lg-5">
           <ChartCard
-            title="Cylinder Stock Distribution"
-            subtitle="Ready full-stock share by cylinder capacity."
-            infoTooltip="Shows current warehouse full cylinder availability grouped by cylinder weight category."
-            type="donut"
-            series={skuDonutSeries}
-            options={skuDonutOptions}
-            height={285}
-            actions={
-              <button
-                type="button"
-                className="btn btn-outline-secondary gcdms-btn gcdms-btn--sm"
-                onClick={() => navigate('/cylinder-stock')}
-              >
-                <span>SKUs</span>
-                <ArrowUpRight size={14} aria-hidden="true" />
-              </button>
-            }
+            title="Deliveries Trend"
+            subtitle="Full cylinders delivered across the selected period."
+            infoTooltip="Tracks cylinder delivery volume progression over the selected date range and View By interval."
+            type="line"
+            series={periodBuckets.length > 0 ? deliveriesLineSeries : []}
+            options={deliveriesLineOptions}
+            height={295}
+            empty={periodBuckets.length === 0}
+            emptyMessage="No deliveries recorded for the selected filters."
           />
         </div>
       </div>
 
-      {/* Inventory Health, Alerts & Recent Transactions */}
+      {/* FR-W-07 & FR-W-08: Delivery Boy Contribution Donut & Ranked Top Delivery Boys */}
       <div className="row g-3 mb-4">
         <div className="col-12 col-lg-5">
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3, delay: 0.08 }}
-            className="gcdms-card h-100 d-flex flex-column"
-          >
-            <div className="gcdms-card__header">
-              <div>
-                <h2 className="h6 fw-bold mb-0">Inventory Health & Split</h2>
-                <p
-                  className="mb-0 mt-1"
-                  style={{
-                    fontSize: 'var(--gcdms-text-sm)',
-                    color: 'var(--gcdms-ink-secondary)',
-                  }}
-                >
-                  {totalTrackedCylinders.toLocaleString()} total tracked units
-                </p>
-              </div>
-              <span className="gcdms-badge gcdms-badge--primary">
-                <ShieldCheck size={13} aria-hidden="true" />
-                <span>99.0% Verified</span>
-              </span>
-            </div>
-
-            <div className="gcdms-card__body d-flex flex-column gap-3 flex-grow-1 justify-content-center">
-              {WAREHOUSE_STOCK_SPLIT.map((item) => {
-                const pct = Math.round(
-                  (item.count / totalTrackedCylinders) * 100,
-                );
-                return (
-                  <div key={item.key}>
-                    <div className="d-flex justify-content-between align-items-center mb-1">
-                      <StatusBadge status={item.status} label={item.label} />
-                      <span className="fw-bold tabular-nums small">
-                        {item.count.toLocaleString()}{' '}
-                        <span className="text-secondary fw-normal">
-                          ({pct}%)
-                        </span>
-                      </span>
-                    </div>
-                    <ProgressIndicator
-                      value={item.count}
-                      max={totalTrackedCylinders}
-                      tone={item.tone}
-                      size="md"
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          </motion.div>
+          <ChartCard
+            title="Delivery Boy Contribution"
+            subtitle="Percentage share of total deliveries per delivery boy."
+            infoTooltip="Shows each delivery boy's share of total delivered cylinders in the filtered window."
+            type="donut"
+            series={
+              kpiSummary.curr.delivered > 0 ? contributionDonutSeries : []
+            }
+            options={contributionDonutOptions}
+            height={295}
+            empty={kpiSummary.curr.delivered === 0}
+            emptyMessage="No delivery contributions available for the selected filters."
+          />
         </div>
 
         <div className="col-12 col-lg-7">
           <motion.div
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3, delay: 0.12 }}
+            transition={{ duration: 0.25 }}
             className="gcdms-card h-100 d-flex flex-column"
           >
             <div className="gcdms-card__header">
               <div>
-                <h2 className="h6 fw-bold mb-0">
-                  Low-Stock Alerts & Recent Ledger Activity
-                </h2>
+                <h2 className="gcdms-section-title">Top Delivery Boys</h2>
                 <p
                   className="mb-0 mt-1"
                   style={{
@@ -576,327 +814,123 @@ export default function DashboardPage() {
                     color: 'var(--gcdms-ink-secondary)',
                   }}
                 >
-                  Immediate threshold alerts and latest warehouse movements.
+                  Ranked by total full cylinders delivered in the selected period.
                 </p>
               </div>
-              <button
-                type="button"
-                className="btn btn-outline-secondary gcdms-btn gcdms-btn--sm"
-                onClick={() => navigate('/transactions')}
-              >
-                <span>All Activity</span>
-                <ArrowUpRight size={14} aria-hidden="true" />
-              </button>
+              <span className="gcdms-badge gcdms-badge--primary">
+                <Award size={13} aria-hidden="true" />
+                <span>Top Performers</span>
+              </span>
             </div>
 
-            <div className="gcdms-card__body d-flex flex-column gap-2">
-              {LOW_STOCK_ALERTS.map((alert) => (
-                <div
-                  key={alert.id}
-                  className={`gcdms-alert-row ${
-                    alert.severity === 'warning' ? 'gcdms-alert-row--cream' : ''
-                  }`}
-                >
-                  <div className="d-flex align-items-center gap-3 min-w-0">
-                    <span
-                      className="d-inline-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
-                      style={{
-                        width: 36,
-                        height: 36,
-                        backgroundColor:
-                          alert.severity === 'warning'
-                            ? 'rgba(217, 130, 43, 0.18)'
-                            : 'var(--gcdms-info-soft)',
-                        color:
-                          alert.severity === 'warning'
-                            ? 'var(--gcdms-warning-ink)'
-                            : 'var(--gcdms-info-ink)',
-                      }}
-                      aria-hidden="true"
-                    >
-                      <AlertTriangle size={17} />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="fw-semibold small text-truncate">
-                        {alert.sku} — {alert.remaining} full units left
-                      </div>
-                      <div
-                        className="text-truncate"
-                        style={{
-                          fontSize: 'var(--gcdms-text-xs)',
-                          color: 'var(--gcdms-ink-secondary)',
-                        }}
-                      >
-                        Threshold: {alert.threshold} · {alert.eta}
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline-primary gcdms-btn gcdms-btn--sm flex-shrink-0"
-                    onClick={() => navigate('/cylinder-stock')}
-                  >
-                    Restock
-                  </button>
+            <div className="gcdms-card__body d-flex flex-column gap-2 flex-grow-1 justify-content-center">
+              {performanceRows.length === 0 ? (
+                <div className="text-center text-secondary small py-4">
+                  No delivery records match the current filters.
                 </div>
-              ))}
+              ) : (
+                performanceRows.map((driver, idx) => {
+                  const medal = MEDAL_STYLES[idx];
+                  const sharePct =
+                    kpiSummary.curr.delivered > 0
+                      ? (
+                          (driver.delivered / kpiSummary.curr.delivered) *
+                          100
+                        ).toFixed(1)
+                      : '0.0';
 
-              <div className="mt-2 pt-2 border-top">
-                <div
-                  className="fw-bold text-uppercase mb-2"
-                  style={{
-                    fontSize: '0.68rem',
-                    letterSpacing: '0.06em',
-                    color: 'var(--gcdms-ink-secondary)',
-                  }}
-                >
-                  Recent Transactions
-                </div>
-                <div className="d-flex flex-column gap-2">
-                  {INITIAL_TRANSACTIONS.slice(0, 3).map((tx) => (
-                    <div key={tx.id} className="gcdms-alert-row">
-                      <div className="min-w-0">
-                        <div className="d-flex align-items-center gap-2">
-                          <span className="font-mono-code fw-semibold">
-                            {tx.id}
-                          </span>
-                          <span className="fw-semibold small text-truncate">
-                            {tx.typeLabel} · {tx.sku}
-                          </span>
+                  return (
+                    <div key={driver.id} className="gcdms-alert-row">
+                      <div className="d-flex align-items-center gap-3 min-w-0">
+                        <span
+                          className="d-inline-flex align-items-center justify-content-center rounded-circle fw-bold flex-shrink-0 tabular-nums"
+                          style={{
+                            width: 34,
+                            height: 34,
+                            fontSize: 'var(--gcdms-text-xs)',
+                            backgroundColor: medal
+                              ? medal.bg
+                              : 'var(--gcdms-neutral-soft)',
+                            color: medal
+                              ? medal.color
+                              : 'var(--gcdms-neutral-ink)',
+                            border: medal
+                              ? `1.5px solid ${medal.border}`
+                              : '1px solid var(--gcdms-border)',
+                          }}
+                        >
+                          {medal ? medal.rank : `#${idx + 1}`}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="fw-semibold small text-truncate">
+                            {driver.deliveryBoy}
+                          </div>
+                          <div
+                            className="text-truncate"
+                            style={{
+                              fontSize: 'var(--gcdms-text-xs)',
+                              color: 'var(--gcdms-ink-secondary)',
+                            }}
+                          >
+                            <Truck
+                              size={12}
+                              className="me-1"
+                              aria-hidden="true"
+                            />
+                            <span className="font-mono-code">
+                              {driver.vehicleNo}
+                            </span>{' '}
+                            · Issued {driver.issued}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-end flex-shrink-0">
+                        <div className="fw-bold tabular-nums small">
+                          {driver.delivered} delivered
                         </div>
                         <div
+                          className="tabular-nums"
                           style={{
                             fontSize: 'var(--gcdms-text-xs)',
                             color: 'var(--gcdms-ink-secondary)',
                           }}
                         >
-                          {tx.actor} · {tx.timestamp}
+                          {sharePct}% share
                         </div>
                       </div>
-                      <div className="d-flex align-items-center gap-2 flex-shrink-0">
-                        <span
-                          className="fw-bold tabular-nums small"
-                          style={{
-                            color:
-                              tx.quantity >= 0
-                                ? 'var(--gcdms-success-ink)'
-                                : 'var(--gcdms-ink)',
-                          }}
-                        >
-                          {tx.quantity >= 0 ? `+${tx.quantity}` : tx.quantity}
-                        </span>
-                        <StatusBadge status={tx.status} />
-                      </div>
                     </div>
-                  ))}
-                </div>
-              </div>
+                  );
+                })
+              )}
             </div>
           </motion.div>
         </div>
       </div>
 
-      {/* Operational Dispatch & Closing Queue */}
+      {/* FR-W-09: Delivery Boy Performance Table + Export CSV */}
       <InteractiveDataTable
-        title="Today's Dispatch & Closing Queue"
-        subtitle="Inspect delivery challans, verify empty cylinder returns, or approve pending closings."
-        columns={columns}
-        data={filteredAllocations}
-        selectedRowKey={selectedAllocation?.id}
+        title="Delivery Boy Performance"
+        subtitle="Aggregated cylinder issuance, deliveries, returns, and status for the selected filter window."
+        columns={performanceColumns}
+        data={performanceRows}
+        selectedRowKey={selectedRowKey}
         searchable
-        searchPlaceholder="Search challan, delivery boy, zone, or SKU..."
-        searchKeys={['id', 'deliveryBoy', 'zone', 'sku', 'vehicleNo']}
-        pageSize={5}
-        hasActiveFilters={statusFilter !== 'all'}
-        onResetFilters={() => setStatusFilter('all')}
+        searchPlaceholder="Search delivery boy or vehicle no..."
+        searchKeys={['deliveryBoy', 'vehicleNo', 'status']}
+        pageSize={10}
+        hasActiveFilters={hasCustomFilters}
+        onResetFilters={handleResetFilters}
         onRefresh={() =>
           showToast({
             type: 'info',
-            title: 'Queue Refreshed',
-            message: 'Latest challan dispatch and return counts synced.',
+            title: 'Performance Data Refreshed',
+            message: 'Delivery boy metrics recalculated from selected range.',
           })
         }
-        onRowClick={(row) => setSelectedAllocation(row)}
-        filterSection={
-          <div className="gcdms-tabs" role="tablist" aria-label="Queue status">
-            {QUEUE_FILTER_TABS.map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === tab.key}
-                className={`gcdms-tab-btn ${
-                  statusFilter === tab.key ? 'is-active' : ''
-                }`}
-                onClick={() => setStatusFilter(tab.key)}
-              >
-                <span>{tab.label}</span>
-                <span className="gcdms-tab-count tabular-nums">
-                  {statusCounts[tab.key] || 0}
-                </span>
-              </button>
-            ))}
-          </div>
-        }
-        toolbar={
-          <button
-            type="button"
-            className="btn btn-outline-primary gcdms-btn gcdms-btn--sm"
-            onClick={() => navigate('/day-closing')}
-          >
-            Review Pending Closings ({pendingCount})
-          </button>
-        }
-      />
-
-      {/* Slide-over Challan Inspection Drawer */}
-      <DetailDrawer
-        open={Boolean(selectedAllocation)}
-        onClose={() => setSelectedAllocation(null)}
-        title={
-          selectedAllocation ? `Challan ${selectedAllocation.id}` : 'Challan'
-        }
-        subtitle={
-          selectedAllocation
-            ? `${selectedAllocation.deliveryBoy} · ${selectedAllocation.zone}`
-            : undefined
-        }
-        headerExtra={
-          selectedAllocation ? (
-            <StatusBadge status={selectedAllocation.status} />
-          ) : null
-        }
-        footer={
-          <>
-            <button
-              type="button"
-              className="btn btn-outline-secondary gcdms-btn gcdms-btn--sm"
-              onClick={() => setSelectedAllocation(null)}
-            >
-              Close
-            </button>
-            {selectedAllocation?.status === 'pending' && (
-              <button
-                type="button"
-                className="btn btn-accent-lime gcdms-btn gcdms-btn--sm"
-                onClick={() => setConfirmApproveTarget(selectedAllocation)}
-              >
-                <CheckCircle2 size={15} aria-hidden="true" />
-                <span>Quick Approve</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-primary gcdms-btn gcdms-btn--sm"
-              onClick={() => {
-                setSelectedAllocation(null);
-                navigate('/day-closing');
-              }}
-            >
-              Open in Day Closing
-            </button>
-          </>
-        }
-      >
-        {selectedAllocation && (
-          <>
-            <div className="gcdms-drawer__section">
-              <div className="gcdms-kv-list">
-                <div>
-                  <div className="gcdms-kv-item__label">Delivery Boy</div>
-                  <div className="gcdms-kv-item__value">
-                    {selectedAllocation.deliveryBoy}
-                  </div>
-                </div>
-                <div>
-                  <div className="gcdms-kv-item__label">Vehicle Number</div>
-                  <div className="gcdms-kv-item__value font-mono-code">
-                    {selectedAllocation.vehicleNo}
-                  </div>
-                </div>
-                <div>
-                  <div className="gcdms-kv-item__label">Route / Zone</div>
-                  <div className="gcdms-kv-item__value">
-                    {selectedAllocation.zone}
-                  </div>
-                </div>
-                <div>
-                  <div className="gcdms-kv-item__label">Dispatch Time</div>
-                  <div className="gcdms-kv-item__value tabular-nums">
-                    {selectedAllocation.shiftTime}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="gcdms-drawer__section">
-              <div className="fw-semibold small mb-3">
-                Cylinder Reconciliation ({selectedAllocation.sku})
-              </div>
-              <div className="gcdms-kv-list">
-                <div>
-                  <div className="gcdms-kv-item__label">Issued Full</div>
-                  <div className="gcdms-kv-item__value tabular-nums">
-                    {selectedAllocation.issuedFull}
-                  </div>
-                </div>
-                <div>
-                  <div className="gcdms-kv-item__label">Empty Returned</div>
-                  <div className="gcdms-kv-item__value tabular-nums">
-                    {selectedAllocation.emptyReturned}
-                  </div>
-                </div>
-                <div>
-                  <div className="gcdms-kv-item__label">Defective Flagged</div>
-                  <div className="gcdms-kv-item__value tabular-nums">
-                    {selectedAllocation.defectiveReturned}
-                  </div>
-                </div>
-                <div>
-                  <div className="gcdms-kv-item__label">
-                    Unaccounted / Pending
-                  </div>
-                  <div className="gcdms-kv-item__value tabular-nums">
-                    {Math.max(
-                      0,
-                      selectedAllocation.issuedFull -
-                        selectedAllocation.emptyReturned -
-                        selectedAllocation.defectiveReturned,
-                    )}
-                  </div>
-                </div>
-              </div>
-              {selectedAllocation.notes && (
-                <div
-                  className="mt-3 p-3 rounded-3 small"
-                  style={{
-                    backgroundColor: 'var(--gcdms-brand-tint)',
-                    border: '1px solid var(--gcdms-brand-tint-border)',
-                    color: 'var(--gcdms-ink)',
-                  }}
-                >
-                  <strong>Supervisor Note:</strong> {selectedAllocation.notes}
-                </div>
-              )}
-            </div>
-          </>
-        )}
-      </DetailDrawer>
-
-      {/* Quick Approval Confirmation Dialog */}
-      <ConfirmationDialog
-        open={Boolean(confirmApproveTarget)}
-        title="Approve Day Closing"
-        message={
-          confirmApproveTarget
-            ? `Confirm reconciliation for challan ${confirmApproveTarget.id} (${confirmApproveTarget.deliveryBoy}) with ${confirmApproveTarget.emptyReturned} empty and ${confirmApproveTarget.defectiveReturned} defective cylinders returned?`
-            : ''
-        }
-        confirmLabel="Approve Closing"
-        tone="primary"
-        loading={approving}
-        onCancel={() => setConfirmApproveTarget(null)}
-        onConfirm={handleConfirmApproval}
+        onExport={handleExportCsv}
+        exportLabel="Export CSV"
+        onRowClick={(row) => setSelectedRowKey(row.id)}
       />
     </>
   );

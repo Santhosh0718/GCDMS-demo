@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import Sidebar from '../components/layout/Sidebar';
@@ -9,13 +9,10 @@ const ROUTE_META = {
     title: 'Admin Dashboard',
   },
   '/delivery-boys': {
-    title: 'Delivery Boy Management',
-  },
-  '/cylinder-stock': {
-    title: 'Cylinder Stock Management',
+    title: 'Delivery Boys & User Management',
   },
   '/daily-allocation': {
-    title: 'Daily Allocation',
+    title: 'Daily Allocation & Godown Stock',
   },
   '/day-closing': {
     title: 'Day Closing Approval',
@@ -28,9 +25,6 @@ const ROUTE_META = {
   },
   '/agencies': {
     title: 'Agency Management',
-  },
-  '/users': {
-    title: 'User Management',
   },
 };
 
@@ -54,6 +48,18 @@ export default function AdminLayout() {
   });
   const [mobileOpenForPath, setMobileOpenForPath] = useState(null);
   const mobileOpen = mobileOpenForPath === location.pathname;
+  const mainRef = useRef(null);
+
+  const scrollWorkspaceToTop = useCallback(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    mainRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, []);
+
+  useEffect(() => {
+    scrollWorkspaceToTop();
+  }, [location.pathname, scrollWorkspaceToTop]);
 
   const routeMeta = useMemo(
     () =>
@@ -99,9 +105,9 @@ export default function AdminLayout() {
           adminUser={SAMPLE_ADMIN_USER}
         />
 
-        <main className="gcdms-main">
+        <main className="gcdms-main" ref={mainRef}>
           <div className="gcdms-main__inner">
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="wait" onExitComplete={scrollWorkspaceToTop}>
               <motion.div
                 key={location.pathname}
                 initial={{ opacity: 0, y: 10 }}

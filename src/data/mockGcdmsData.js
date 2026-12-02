@@ -602,3 +602,44 @@ export const INITIAL_USERS = [
     createdAt: '2025-04-14',
   },
 ];
+
+/* ---------- Dashboard SRS FR-W-03 to FR-W-09 Daily Movement Dataset ---------- */
+export const DASHBOARD_SRS_MOVEMENTS = [
+  // Week 1 (Nov 09 - Nov 15) — serves previous-period & Month view
+  { date: '2026-11-10', deliveryBoyId: 'DB-101', deliveryBoy: 'Ramesh Sharma', vehicleNo: 'MH-12-TR-4410', issued: 40, delivered: 36, emptyReturned: 34, fullReturned: 4, status: 'approved' },
+  { date: '2026-11-10', deliveryBoyId: 'DB-102', deliveryBoy: 'Suresh Verma', vehicleNo: 'MH-12-TR-3192', issued: 30, delivered: 28, emptyReturned: 27, fullReturned: 2, status: 'approved' },
+  { date: '2026-11-12', deliveryBoyId: 'DB-103', deliveryBoy: 'Vikram Patel', vehicleNo: 'MH-12-TR-8824', issued: 34, delivered: 30, emptyReturned: 29, fullReturned: 4, status: 'approved' },
+  { date: '2026-11-12', deliveryBoyId: 'DB-104', deliveryBoy: 'Anil Nair', vehicleNo: 'MH-12-TR-1047', issued: 24, delivered: 21, emptyReturned: 20, fullReturned: 3, status: 'approved' },
+  { date: '2026-11-14', deliveryBoyId: 'DB-105', deliveryBoy: 'Mahesh Yadav', vehicleNo: 'MH-12-TR-5561', issued: 42, delivered: 39, emptyReturned: 38, fullReturned: 3, status: 'approved' },
+  { date: '2026-11-14', deliveryBoyId: 'DB-106', deliveryBoy: 'Deepak Joshi', vehicleNo: 'MH-12-TR-7730', issued: 28, delivered: 25, emptyReturned: 24, fullReturned: 3, status: 'approved' },
+
+  // Week 2 (Nov 18 - Nov 25)
+  { date: '2026-11-19', deliveryBoyId: 'DB-101', deliveryBoy: 'Ramesh Sharma', vehicleNo: 'MH-12-TR-4410', issued: 44, delivered: 40, emptyReturned: 38, fullReturned: 4, status: 'approved' },
+  { date: '2026-11-19', deliveryBoyId: 'DB-102', deliveryBoy: 'Suresh Verma', vehicleNo: 'MH-12-TR-3192', issued: 32, delivered: 30, emptyReturned: 29, fullReturned: 2, status: 'approved' },
+  { date: '2026-11-20', deliveryBoyId: 'DB-103', deliveryBoy: 'Vikram Patel', vehicleNo: 'MH-12-TR-8824', issued: 36, delivered: 32, emptyReturned: 31, fullReturned: 4, status: 'approved' },
+  { date: '2026-11-21', deliveryBoyId: 'DB-104', deliveryBoy: 'Anil Nair', vehicleNo: 'MH-12-TR-1047', issued: 26, delivered: 22, emptyReturned: 21, fullReturned: 4, status: 'approved' },
+  { date: '2026-11-22', deliveryBoyId: 'DB-105', deliveryBoy: 'Mahesh Yadav', vehicleNo: 'MH-12-TR-5561', issued: 44, delivered: 41, emptyReturned: 40, fullReturned: 3, status: 'approved' },
+  { date: '2026-11-24', deliveryBoyId: 'DB-106', deliveryBoy: 'Deepak Joshi', vehicleNo: 'MH-12-TR-7730', issued: 30, delivered: 26, emptyReturned: 24, fullReturned: 4, status: 'approved' },
+  { date: '2026-11-25', deliveryBoyId: 'DB-101', deliveryBoy: 'Ramesh Sharma', vehicleNo: 'MH-12-TR-4410', issued: 42, delivered: 39, emptyReturned: 37, fullReturned: 3, status: 'approved' },
+  { date: '2026-11-25', deliveryBoyId: 'DB-102', deliveryBoy: 'Suresh Verma', vehicleNo: 'MH-12-TR-3192', issued: 30, delivered: 29, emptyReturned: 28, fullReturned: 1, status: 'approved' },
+
+  // Default 7-Day Window (Nov 26 - Dec 02)
+  { date: '2026-11-26', deliveryBoyId: 'DB-101', deliveryBoy: 'Ramesh Sharma', vehicleNo: 'MH-12-TR-4410', issued: 45, delivered: 42, emptyReturned: 40, fullReturned: 3, status: 'approved' },
+  { date: '2026-11-26', deliveryBoyId: 'DB-105', deliveryBoy: 'Mahesh Yadav', vehicleNo: 'MH-12-TR-5561', issued: 42, delivered: 40, emptyReturned: 39, fullReturned: 2, status: 'approved' },
+  { date: '2026-11-27', deliveryBoyId: 'DB-102', deliveryBoy: 'Suresh Verma', vehicleNo: 'MH-12-TR-3192', issued: 34, delivered: 32, emptyReturned: 31, fullReturned: 2, status: 'approved' },
+  { date: '2026-11-27', deliveryBoyId: 'DB-103', deliveryBoy: 'Vikram Patel', vehicleNo: 'MH-12-TR-8824', issued: 38, delivered: 34, emptyReturned: 33, fullReturned: 4, status: 'approved' },
+  { date: '2026-11-28', deliveryBoyId: 'DB-104', deliveryBoy: 'Anil Nair', vehicleNo: 'MH-12-TR-1047', issued: 28, delivered: 24, emptyReturned: 22, fullReturned: 4, status: 'approved' },
+  { date: '2026-11-28', deliveryBoyId: 'DB-106', deliveryBoy: 'Deepak Joshi', vehicleNo: 'MH-12-TR-7730', issued: 32, delivered: 29, emptyReturned: 27, fullReturned: 3, status: 'approved' },
+  { date: '2026-11-29', deliveryBoyId: 'DB-101', deliveryBoy: 'Ramesh Sharma', vehicleNo: 'MH-12-TR-4410', issued: 46, delivered: 43, emptyReturned: 41, fullReturned: 3, status: 'approved' },
+  { date: '2026-11-29', deliveryBoyId: 'DB-105', deliveryBoy: 'Mahesh Yadav', vehicleNo: 'MH-12-TR-5561', issued: 44, delivered: 42, emptyReturned: 40, fullReturned: 2, status: 'approved' },
+  { date: '2026-11-30', deliveryBoyId: 'DB-102', deliveryBoy: 'Suresh Verma', vehicleNo: 'MH-12-TR-3192', issued: 32, delivered: 30, emptyReturned: 29, fullReturned: 2, status: 'approved' },
+  { date: '2026-11-30', deliveryBoyId: 'DB-103', deliveryBoy: 'Vikram Patel', vehicleNo: 'MH-12-TR-8824', issued: 36, delivered: 33, emptyReturned: 31, fullReturned: 3, status: 'approved' },
+  { date: '2026-12-01', deliveryBoyId: 'DB-104', deliveryBoy: 'Anil Nair', vehicleNo: 'MH-12-TR-1047', issued: 26, delivered: 23, emptyReturned: 21, fullReturned: 3, status: 'approved' },
+  { date: '2026-12-01', deliveryBoyId: 'DB-106', deliveryBoy: 'Deepak Joshi', vehicleNo: 'MH-12-TR-7730', issued: 30, delivered: 27, emptyReturned: 25, fullReturned: 3, status: 'approved' },
+  { date: '2026-12-02', deliveryBoyId: 'DB-101', deliveryBoy: 'Ramesh Sharma', vehicleNo: 'MH-12-TR-4410', issued: 42, delivered: 38, emptyReturned: 38, fullReturned: 4, status: 'pending' },
+  { date: '2026-12-02', deliveryBoyId: 'DB-102', deliveryBoy: 'Suresh Verma', vehicleNo: 'MH-12-TR-3192', issued: 28, delivered: 28, emptyReturned: 28, fullReturned: 0, status: 'approved' },
+  { date: '2026-12-02', deliveryBoyId: 'DB-103', deliveryBoy: 'Vikram Patel', vehicleNo: 'MH-12-TR-8824', issued: 36, delivered: 29, emptyReturned: 27, fullReturned: 7, status: 'in_progress' },
+  { date: '2026-12-02', deliveryBoyId: 'DB-104', deliveryBoy: 'Anil Nair', vehicleNo: 'MH-12-TR-1047', issued: 22, delivered: 19, emptyReturned: 18, fullReturned: 3, status: 'rejected' },
+  { date: '2026-12-02', deliveryBoyId: 'DB-105', deliveryBoy: 'Mahesh Yadav', vehicleNo: 'MH-12-TR-5561', issued: 40, delivered: 40, emptyReturned: 40, fullReturned: 0, status: 'approved' },
+  { date: '2026-12-02', deliveryBoyId: 'DB-106', deliveryBoy: 'Deepak Joshi', vehicleNo: 'MH-12-TR-7730', issued: 24, delivered: 22, emptyReturned: 21, fullReturned: 2, status: 'pending' },
+];

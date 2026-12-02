@@ -1,50 +1,114 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   CheckCircle2,
-  ClipboardCheck,
-  Eye,
   RefreshCw,
   XCircle,
 } from 'lucide-react';
 import Tooltip from '../components/common/Tooltip';
 import ModernPageHeader from '../components/layout/ModernPageHeader';
-import AnimatedKpiCard from '../components/common/AnimatedKpiCard';
 import InteractiveDataTable from '../components/common/InteractiveDataTable';
 import StatusBadge from '../components/common/StatusBadge';
 import DetailDrawer from '../components/common/DetailDrawer';
-import ConfirmationDialog from '../components/common/ConfirmationDialog';
+import AnimatedModal from '../components/common/AnimatedModal';
 import FormField from '../components/common/FormField';
 import { useToast } from '../context/toastStore';
-import { INITIAL_ALLOCATIONS } from '../data/mockGcdmsData';
+
+const INITIAL_DAY_CLOSINGS = [
+  {
+    id: 'DC-301',
+    deliveryBoy: 'Ramesh Sharma',
+    vehicleNo: 'MH-12-TR-4410',
+    issued: 42,
+    fullDelivered: 38,
+    emptyCollected: 38,
+    closedAt: '05:15 PM',
+    status: 'pending',
+    rejectionReason: '',
+  },
+  {
+    id: 'DC-302',
+    deliveryBoy: 'Suresh Verma',
+    vehicleNo: 'MH-12-TR-3192',
+    issued: 28,
+    fullDelivered: 28,
+    emptyCollected: 28,
+    closedAt: '04:40 PM',
+    status: 'approved',
+    rejectionReason: '',
+  },
+  {
+    id: 'DC-303',
+    deliveryBoy: 'Vikram Patel',
+    vehicleNo: 'MH-12-TR-8824',
+    issued: 36,
+    fullDelivered: 32,
+    emptyCollected: 31,
+    closedAt: '05:32 PM',
+    status: 'pending',
+    rejectionReason: '',
+  },
+  {
+    id: 'DC-304',
+    deliveryBoy: 'Anil Nair',
+    vehicleNo: 'MH-12-TR-1047',
+    issued: 22,
+    fullDelivered: 19,
+    emptyCollected: 18,
+    closedAt: '04:55 PM',
+    status: 'rejected',
+    rejectionReason:
+      'Empty cylinder count mismatch (18 collected vs 19 delivered).',
+  },
+  {
+    id: 'DC-305',
+    deliveryBoy: 'Mahesh Yadav',
+    vehicleNo: 'MH-12-TR-5561',
+    issued: 40,
+    fullDelivered: 40,
+    emptyCollected: 40,
+    closedAt: '04:10 PM',
+    status: 'approved',
+    rejectionReason: '',
+  },
+  {
+    id: 'DC-306',
+    deliveryBoy: 'Deepak Joshi',
+    vehicleNo: 'MH-12-TR-7730',
+    issued: 24,
+    fullDelivered: 22,
+    emptyCollected: 21,
+    closedAt: '05:45 PM',
+    status: 'pending',
+    rejectionReason: '',
+  },
+];
 
 const CLOSING_TABS = [
-  { key: 'all', label: 'All Challans' },
+  { key: 'all', label: 'All' },
   { key: 'pending', label: 'Pending' },
-  { key: 'discrepancy', label: 'Variance' },
   { key: 'approved', label: 'Approved' },
+  { key: 'rejected', label: 'Rejected' },
 ];
 
 export default function DayClosingPage() {
   const { showToast } = useToast();
-  const [closings, setClosings] = useState(INITIAL_ALLOCATIONS);
+
+  const [closings, setClosings] = useState(INITIAL_DAY_CLOSINGS);
   const [statusFilter, setStatusFilter] = useState('all');
-  const [selectedRow, setSelectedRow] = useState(null);
-  const [reconcileDraft, setReconcileDraft] = useState({
-    deliveredCount: 0,
-    unsoldFull: 0,
-    emptyReturned: 0,
-    defectiveReturned: 0,
-    notes: '',
-  });
-  const [confirmState, setConfirmState] = useState(null);
-  const [processing, setProcessing] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [inspectRow, setInspectRow] = useState(null);
+
+  // FR-W-18: Rejection Reason Modal state (supports single row or bulk reject)
+  const [rejectTargetIds, setRejectTargetIds] = useState([]);
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [rejectionError, setRejectionError] = useState('');
 
   const summary = useMemo(() => {
     const pending = closings.filter((c) => c.status === 'pending').length;
-    const variance = closings.filter((c) => c.status === 'discrepancy').length;
     const approved = closings.filter((c) => c.status === 'approved').length;
-    return { all: closings.length, pending, variance, approved };
+    const rejected = closings.filter((c) => c.status === 'rejected').length;
+    return { all: closings.length, pending, approved, rejected };
   }, [closings]);
 
   const filteredClosings = useMemo(() => {
@@ -52,112 +116,218 @@ export default function DayClosingPage() {
     return closings.filter((c) => c.status === statusFilter);
   }, [closings, statusFilter]);
 
-  const openInspectDrawer = (row) => {
-    setSelectedRow(row);
-    setReconcileDraft({
-      deliveredCount: row.deliveredCount,
-      unsoldFull: row.unsoldFull,
-      emptyReturned: row.emptyReturned,
-      defectiveReturned: row.defectiveReturned,
-      notes: row.notes || '',
-    });
-  };
+  const selectedEligibleCount = selectedIds.length;
 
-  const draftVariance = useMemo(() => {
-    if (!selectedRow) return 0;
-    const accounted =
-      Number(reconcileDraft.unsoldFull || 0) +
-      Number(reconcileDraft.emptyReturned || 0) +
-      Number(reconcileDraft.defectiveReturned || 0);
-    return selectedRow.issuedFull - accounted;
-  }, [selectedRow, reconcileDraft]);
+  const toggleRowSelection = useCallback((row) => {
+    if (row.status === 'approved') return;
+    setSelectedIds((prev) =>
+      prev.includes(row.id)
+        ? prev.filter((id) => id !== row.id)
+        : [...prev, row.id],
+    );
+  }, []);
 
-  const handleConfirmAction = () => {
-    if (!confirmState) return;
-    setProcessing(true);
-    setTimeout(() => {
-      const { row, action } = confirmState;
-      const nextStatus = action === 'approve' ? 'approved' : 'discrepancy';
-      const updatedValues =
-        selectedRow?.id === row.id
-          ? {
-              deliveredCount: Number(reconcileDraft.deliveredCount),
-              unsoldFull: Number(reconcileDraft.unsoldFull),
-              emptyReturned: Number(reconcileDraft.emptyReturned),
-              defectiveReturned: Number(reconcileDraft.defectiveReturned),
-              notes: reconcileDraft.notes,
-            }
-          : {};
+  const toggleSelectAllEligible = useCallback(
+    (visibleRows) => {
+      const visibleEligibleIds = visibleRows
+        .filter((r) => r.status !== 'approved')
+        .map((r) => r.id);
 
-      setClosings((prev) =>
-        prev.map((item) =>
-          item.id === row.id
-            ? { ...item, ...updatedValues, status: nextStatus }
-            : item,
-        ),
+      if (visibleEligibleIds.length === 0) return;
+
+      const allSelected = visibleEligibleIds.every((id) =>
+        selectedIds.includes(id),
       );
-      if (selectedRow?.id === row.id) {
-        setSelectedRow((prev) =>
-          prev ? { ...prev, ...updatedValues, status: nextStatus } : prev,
+
+      if (allSelected) {
+        setSelectedIds((prev) =>
+          prev.filter((id) => !visibleEligibleIds.includes(id)),
+        );
+      } else {
+        setSelectedIds((prev) =>
+          Array.from(new Set([...prev, ...visibleEligibleIds])),
         );
       }
+    },
+    [selectedIds],
+  );
+
+  // FR-W-17 & FR-W-19: Immediate mock approval (single or bulk)
+  const handleApproveRows = useCallback(
+    (targetIds) => {
+      const idSet = new Set(targetIds);
+      const eligibleTargetIds = closings
+        .filter((r) => idSet.has(r.id) && r.status !== 'approved')
+        .map((r) => r.id);
+
+      if (eligibleTargetIds.length === 0) return;
+
+      const approveSet = new Set(eligibleTargetIds);
+      setClosings((prev) =>
+        prev.map((row) =>
+          approveSet.has(row.id)
+            ? { ...row, status: 'approved', rejectionReason: '' }
+            : row,
+        ),
+      );
+      setSelectedIds((prev) => prev.filter((id) => !approveSet.has(id)));
+      setInspectRow((prev) =>
+        prev && approveSet.has(prev.id)
+          ? { ...prev, status: 'approved', rejectionReason: '' }
+          : prev,
+      );
 
       showToast({
-        type: action === 'approve' ? 'success' : 'warning',
+        type: 'success',
         title:
-          action === 'approve'
-            ? `Closing ${row.id} Approved`
-            : `Variance Flagged on ${row.id}`,
+          eligibleTargetIds.length === 1
+            ? 'Day Closing Approved'
+            : `${eligibleTargetIds.length} Day Closings Approved`,
         message:
-          action === 'approve'
-            ? `${row.deliveryBoy}'s cylinder counts verified and locked.`
-            : `${row.deliveryBoy}'s challan marked for supervisor audit.`,
+          eligibleTargetIds.length === 1
+            ? 'Closing status updated to Approved and row locked.'
+            : 'Selected day closings updated to Approved and locked.',
       });
-      setProcessing(false);
-      setConfirmState(null);
-    }, 320);
+    },
+    [closings, showToast],
+  );
+
+  // FR-W-18: Open Rejection Reason Modal (single or bulk)
+  const openRejectModal = useCallback((targetIds) => {
+    if (!targetIds || targetIds.length === 0) return;
+    setRejectTargetIds(targetIds);
+    setRejectionReason('');
+    setRejectionError('');
+    setRejectModalOpen(true);
+  }, []);
+
+  const handleConfirmReject = (event) => {
+    event.preventDefault();
+    const trimmed = rejectionReason.trim();
+    if (!trimmed) {
+      setRejectionError('Rejection reason is mandatory.');
+      return;
+    }
+
+    const rejectSet = new Set(rejectTargetIds);
+    setClosings((prev) =>
+      prev.map((row) =>
+        rejectSet.has(row.id)
+          ? { ...row, status: 'rejected', rejectionReason: trimmed }
+          : row,
+      ),
+    );
+    setSelectedIds((prev) => prev.filter((id) => !rejectSet.has(id)));
+    setInspectRow((prev) =>
+      prev && rejectSet.has(prev.id)
+        ? { ...prev, status: 'rejected', rejectionReason: trimmed }
+        : prev,
+    );
+
+    showToast({
+      type: 'warning',
+      title:
+        rejectTargetIds.length === 1
+          ? 'Day Closing Rejected'
+          : `${rejectTargetIds.length} Day Closings Rejected`,
+      message: `Reason recorded: "${trimmed}"`,
+    });
+
+    setRejectModalOpen(false);
+    setRejectTargetIds([]);
+    setRejectionReason('');
+    setRejectionError('');
   };
 
+  // FR-W-16 & FR-W-17: Selection checkbox + exact 9 SRS columns
   const columns = useMemo(
     () => [
       {
-        key: 'id',
-        label: 'Challan ID',
-        sortable: true,
-        minWidth: '110px',
-        render: (val) => (
-          <span
-            className="font-mono-code fw-semibold px-2 py-1 rounded-2"
-            style={{
-              backgroundColor: 'var(--gcdms-surface-subtle)',
-              color: 'var(--gcdms-primary)',
-            }}
-          >
-            {val}
-          </span>
-        ),
+        key: 'select',
+        label: '',
+        width: '48px',
+        renderHeader: (visibleRows) => {
+          const visibleEligible = visibleRows.filter(
+            (r) => r.status !== 'approved',
+          );
+          const allSelected =
+            visibleEligible.length > 0 &&
+            visibleEligible.every((r) => selectedIds.includes(r.id));
+          const someSelected =
+            !allSelected &&
+            visibleEligible.some((r) => selectedIds.includes(r.id));
+
+          return (
+            <Tooltip
+              content={
+                visibleEligible.length === 0
+                  ? 'No eligible rows to select'
+                  : allSelected
+                    ? 'Deselect all eligible rows'
+                    : 'Select all eligible rows'
+              }
+              placement="top"
+            >
+              <input
+                type="checkbox"
+                className="form-check-input m-0"
+                aria-label="Select all eligible day closings"
+                disabled={visibleEligible.length === 0}
+                checked={allSelected}
+                ref={(el) => {
+                  if (el) el.indeterminate = someSelected;
+                }}
+                onChange={() => toggleSelectAllEligible(visibleRows)}
+              />
+            </Tooltip>
+          );
+        },
+        render: (_, row) => {
+          const isApproved = row.status === 'approved';
+          const isChecked = !isApproved && selectedIds.includes(row.id);
+
+          return (
+            <Tooltip
+              content={
+                isApproved
+                  ? 'Approved rows cannot be selected'
+                  : isChecked
+                    ? `Deselect ${row.deliveryBoy}`
+                    : `Select ${row.deliveryBoy}`
+              }
+              placement="right"
+            >
+              <input
+                type="checkbox"
+                className="form-check-input m-0"
+                aria-label={`Select closing for ${row.deliveryBoy}`}
+                disabled={isApproved}
+                checked={isChecked}
+                onClick={(e) => e.stopPropagation()}
+                onChange={() => toggleRowSelection(row)}
+              />
+            </Tooltip>
+          );
+        },
       },
       {
         key: 'deliveryBoy',
         label: 'Delivery Boy',
         sortable: true,
-        minWidth: '190px',
-        render: (val, row) => (
-          <div>
-            <div className="fw-semibold">{val}</div>
-            <div
-              style={{
-                fontSize: 'var(--gcdms-text-xs)',
-                color: 'var(--gcdms-ink-secondary)',
-              }}
-            >
-              {row.zone} · {row.sku}
-            </div>
-          </div>
+        minWidth: '170px',
+        render: (val) => <span className="fw-semibold">{val}</span>,
+      },
+      {
+        key: 'vehicleNo',
+        label: 'Vehicle No.',
+        sortable: true,
+        minWidth: '140px',
+        render: (val) => (
+          <span className="font-mono-code fw-semibold">{val}</span>
         ),
       },
       {
-        key: 'issuedFull',
+        key: 'issued',
         label: 'Issued',
         align: 'right',
         numeric: true,
@@ -165,117 +335,126 @@ export default function DayClosingPage() {
         minWidth: '90px',
       },
       {
-        key: 'emptyReturned',
-        label: 'Empty',
+        key: 'fullDelivered',
+        label: 'Full Delivered',
         align: 'right',
         numeric: true,
         sortable: true,
-        minWidth: '90px',
+        minWidth: '125px',
       },
       {
-        key: 'defectiveReturned',
-        label: 'Defective',
+        key: 'emptyCollected',
+        label: 'Empty Collected',
         align: 'right',
         numeric: true,
         sortable: true,
-        minWidth: '100px',
+        minWidth: '140px',
       },
       {
-        key: 'variance',
-        label: 'Unaccounted',
+        key: 'remaining',
+        label: 'Remaining',
         align: 'right',
         numeric: true,
-        minWidth: '120px',
-        sortValue: (row) =>
-          Math.max(
-            0,
-            row.issuedFull -
-              row.unsoldFull -
-              row.emptyReturned -
-              row.defectiveReturned,
-          ),
+        sortable: true,
+        minWidth: '110px',
+        sortValue: (row) => Math.max(0, row.issued - row.fullDelivered),
         render: (_, row) => {
-          const v = Math.max(
-            0,
-            row.issuedFull -
-              row.unsoldFull -
-              row.emptyReturned -
-              row.defectiveReturned,
-          );
-          return (
-            <span
-              className="fw-bold"
-              style={{
-                color: v > 0 ? 'var(--gcdms-danger)' : 'var(--gcdms-success-ink)',
-              }}
-            >
-              {v}
-            </span>
-          );
+          const remaining = Math.max(0, row.issued - row.fullDelivered);
+          return <span className="fw-semibold">{remaining}</span>;
         },
+      },
+      {
+        key: 'closedAt',
+        label: 'Closed At',
+        sortable: true,
+        minWidth: '110px',
+        render: (val) => <span className="tabular-nums">{val}</span>,
       },
       {
         key: 'status',
         label: 'Status',
         sortable: true,
-        minWidth: '135px',
+        minWidth: '140px',
         render: (val) => <StatusBadge status={val} />,
       },
       {
         key: 'actions',
         label: 'Actions',
         align: 'right',
-        width: '120px',
-        render: (_, row) => (
-          <div className="d-inline-flex align-items-center justify-content-end gap-1">
-            <Tooltip
-              content={
-                row.status === 'approved'
-                  ? 'Closing already approved'
-                  : `Approve ${row.id} closing`
-              }
-            >
-              <button
-                type="button"
-                className="btn btn-sm btn-accent-lime gcdms-btn gcdms-btn--sm gcdms-btn--icon"
-                disabled={row.status === 'approved'}
-                aria-label={`Approve ${row.id}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setConfirmState({ row, action: 'approve' });
-                }}
+        width: '185px',
+        render: (_, row) => {
+          const isApproved = row.status === 'approved';
+          const isRejected = row.status === 'rejected';
+
+          return (
+            <div className="d-inline-flex align-items-center justify-content-end gap-1">
+              <Tooltip
+                content={
+                  isApproved
+                    ? 'Already approved'
+                    : `Approve ${row.deliveryBoy}'s closing`
+                }
               >
-                <CheckCircle2 size={15} aria-hidden="true" />
-              </button>
-            </Tooltip>
-            <Tooltip content={`Reconcile ${row.id} counts`}>
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-secondary gcdms-btn gcdms-btn--sm gcdms-btn--icon"
-                aria-label={`Reconcile ${row.id}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openInspectDrawer(row);
-                }}
+                <button
+                  type="button"
+                  className="btn btn-sm btn-accent-lime gcdms-btn gcdms-btn--sm"
+                  disabled={isApproved}
+                  aria-label={`Approve ${row.deliveryBoy}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleApproveRows([row.id]);
+                  }}
+                >
+                  <CheckCircle2 size={14} aria-hidden="true" />
+                  <span>Approve</span>
+                </button>
+              </Tooltip>
+
+              <Tooltip
+                content={
+                  isApproved
+                    ? 'Approved rows cannot be rejected'
+                    : isRejected
+                      ? `Update rejection reason for ${row.deliveryBoy}`
+                      : `Reject ${row.deliveryBoy}'s closing`
+                }
               >
-                <Eye size={15} />
-              </button>
-            </Tooltip>
-          </div>
-        ),
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary gcdms-btn gcdms-btn--sm text-danger"
+                  disabled={isApproved}
+                  aria-label={`Reject ${row.deliveryBoy}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openRejectModal([row.id]);
+                  }}
+                >
+                  <XCircle size={14} aria-hidden="true" />
+                  <span>Reject</span>
+                </button>
+              </Tooltip>
+            </div>
+          );
+        },
       },
     ],
-    [],
+    [
+      selectedIds,
+      toggleRowSelection,
+      toggleSelectAllEligible,
+      handleApproveRows,
+      openRejectModal,
+    ],
   );
 
   return (
     <>
       <ModernPageHeader
         eyebrow="End-of-Shift Verification"
-        title="Day Closing Approval"
-        subtitle="Verify delivered, unsold, empty, and defective cylinder counts before approving shift closure."
+        title="Day Closing Summary & Approval"
+        subtitle="Review today's submitted delivery boy closings, approve reconciled counts, or reject with a reason."
         actions={
-          <Tooltip content="Refresh pending shift closings">
+          <Tooltip content="Refresh day closing submissions">
             <button
               type="button"
               className="btn btn-outline-secondary gcdms-btn gcdms-btn--sm gcdms-btn--icon"
@@ -283,8 +462,8 @@ export default function DayClosingPage() {
               onClick={() =>
                 showToast({
                   type: 'info',
-                  title: 'Closings Synced',
-                  message: 'Latest delivery boy return counts loaded.',
+                  title: 'Closings Refreshed',
+                  message: "Today's day closing submissions synced.",
                 })
               }
             >
@@ -294,67 +473,81 @@ export default function DayClosingPage() {
         }
       />
 
-      <div className="row g-3 mb-4">
-        <div className="col-12 col-md-4">
-          <AnimatedKpiCard
-            index={0}
-            label="Pending Approval"
-            value={summary.pending}
-            delta="Awaiting sign-off"
-            deltaTone="warning"
-            hint="Priority shift closings"
-            icon={ClipboardCheck}
-            tone="warning"
-            surface="tint"
-          />
-        </div>
-        <div className="col-12 col-md-4">
-          <AnimatedKpiCard
-            index={1}
-            label="Variance Flagged"
-            value={summary.variance}
-            delta="Audit required"
-            deltaTone="danger"
-            hint="Unaccounted cylinders"
-            icon={AlertTriangle}
-            tone="danger"
-          />
-        </div>
-        <div className="col-12 col-md-4">
-          <AnimatedKpiCard
-            index={2}
-            label="Approved Closings"
-            value={summary.approved}
-            delta="Reconciled"
-            deltaTone="lime"
-            hint="Ledger synced"
-            icon={CheckCircle2}
-            tone="lime"
-            surface="blue"
-          />
-        </div>
-      </div>
-
       <InteractiveDataTable
-        title="Shift Reconciliation Queue"
-        subtitle="Click any row to adjust physical return counts and approve or flag variance."
+        title="Day Closing Summary"
+        subtitle="Select eligible rows for bulk action or use row-level Approve and Reject controls."
         columns={columns}
         data={filteredClosings}
-        selectedRowKey={selectedRow?.id}
+        selectedRowKey={inspectRow?.id}
+        getRowClassName={(row) =>
+          row.status === 'approved' ? 'gcdms-grid-row--approved' : ''
+        }
         searchable
-        searchPlaceholder="Search challan ID, delivery boy, or zone..."
-        searchKeys={['id', 'deliveryBoy', 'zone', 'sku']}
-        pageSize={6}
+        searchPlaceholder="Search delivery boy or vehicle no..."
+        searchKeys={['deliveryBoy', 'vehicleNo', 'status']}
+        pageSize={10}
         hasActiveFilters={statusFilter !== 'all'}
-        onResetFilters={() => setStatusFilter('all')}
+        onResetFilters={() => {
+          setStatusFilter('all');
+          setSelectedIds([]);
+        }}
         onRefresh={() =>
           showToast({
             type: 'info',
-            title: 'Closings Synced',
-            message: 'Latest delivery boy return counts loaded.',
+            title: 'Closings Refreshed',
+            message: "Today's day closing submissions synced.",
           })
         }
-        onRowClick={openInspectDrawer}
+        onRowClick={(row) => setInspectRow(row)}
+        toolbar={
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <Tooltip
+              content={
+                selectedEligibleCount === 0
+                  ? 'Select one or more eligible rows first'
+                  : `Approve ${selectedEligibleCount} selected closing(s)`
+              }
+            >
+              <button
+                type="button"
+                className="btn btn-primary gcdms-btn gcdms-btn--sm"
+                disabled={selectedEligibleCount === 0}
+                onClick={() => handleApproveRows(selectedIds)}
+              >
+                <CheckCircle2 size={14} aria-hidden="true" />
+                <span>
+                  APPROVE SELECTED
+                  {selectedEligibleCount > 0
+                    ? ` (${selectedEligibleCount})`
+                    : ''}
+                </span>
+              </button>
+            </Tooltip>
+
+            <Tooltip
+              content={
+                selectedEligibleCount === 0
+                  ? 'Select one or more eligible rows first'
+                  : `Reject ${selectedEligibleCount} selected closing(s)`
+              }
+            >
+              <button
+                type="button"
+                className="btn btn-outline-secondary gcdms-btn gcdms-btn--sm text-danger"
+                disabled={selectedEligibleCount === 0}
+                onClick={() => openRejectModal(selectedIds)}
+              >
+                <XCircle size={14} aria-hidden="true" />
+                <span>
+                  REJECT SELECTED
+                  {selectedEligibleCount > 0
+                    ? ` (${selectedEligibleCount})`
+                    : ''}
+                </span>
+              </button>
+            </Tooltip>
+          </div>
+        }
         filterSection={
           <div className="gcdms-tabs" role="tablist" aria-label="Closing status">
             {CLOSING_TABS.map((tab) => (
@@ -366,13 +559,14 @@ export default function DayClosingPage() {
                 className={`gcdms-tab-btn ${
                   statusFilter === tab.key ? 'is-active' : ''
                 }`}
-                onClick={() => setStatusFilter(tab.key)}
+                onClick={() => {
+                  setStatusFilter(tab.key);
+                  setSelectedIds([]);
+                }}
               >
                 <span>{tab.label}</span>
                 <span className="gcdms-tab-count tabular-nums">
-                  {tab.key === 'discrepancy'
-                    ? summary.variance
-                    : summary[tab.key] || 0}
+                  {summary[tab.key] || 0}
                 </span>
               </button>
             ))}
@@ -380,219 +574,153 @@ export default function DayClosingPage() {
         }
       />
 
+      {/* Row Summary Inspection Drawer */}
       <DetailDrawer
-        open={Boolean(selectedRow)}
-        onClose={() => setSelectedRow(null)}
-        title={
-          selectedRow ? `Reconcile ${selectedRow.id}` : 'Reconciliation'
-        }
+        open={Boolean(inspectRow)}
+        onClose={() => setInspectRow(null)}
+        title={inspectRow ? inspectRow.deliveryBoy : 'Closing Summary'}
         subtitle={
-          selectedRow
-            ? `${selectedRow.deliveryBoy} · ${selectedRow.sku}`
+          inspectRow
+            ? `${inspectRow.vehicleNo} · Closed at ${inspectRow.closedAt}`
             : undefined
         }
         headerExtra={
-          selectedRow ? <StatusBadge status={selectedRow.status} /> : null
+          inspectRow ? <StatusBadge status={inspectRow.status} /> : null
         }
         footer={
-          selectedRow && (
+          inspectRow && (
             <>
               <button
                 type="button"
                 className="btn btn-outline-secondary gcdms-btn gcdms-btn--sm"
-                onClick={() => setSelectedRow(null)}
+                onClick={() => setInspectRow(null)}
               >
                 Close
               </button>
-              <button
-                type="button"
-                className="btn btn-outline-secondary gcdms-btn gcdms-btn--sm text-danger"
-                onClick={() =>
-                  setConfirmState({ row: selectedRow, action: 'flag' })
-                }
-              >
-                <XCircle size={15} />
-                <span>Flag Variance</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary gcdms-btn gcdms-btn--sm"
-                onClick={() =>
-                  setConfirmState({ row: selectedRow, action: 'approve' })
-                }
-              >
-                <CheckCircle2 size={15} />
-                <span>Approve Closing</span>
-              </button>
+              {inspectRow.status !== 'approved' && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary gcdms-btn gcdms-btn--sm text-danger"
+                    onClick={() => openRejectModal([inspectRow.id])}
+                  >
+                    <XCircle size={15} />
+                    <span>Reject</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary gcdms-btn gcdms-btn--sm"
+                    onClick={() => handleApproveRows([inspectRow.id])}
+                  >
+                    <CheckCircle2 size={15} />
+                    <span>Approve</span>
+                  </button>
+                </>
+              )}
             </>
           )
         }
       >
-        {selectedRow && (
-          <>
-            <div className="gcdms-drawer__section">
-              <div className="gcdms-kv-list mb-3">
-                <div>
-                  <div className="gcdms-kv-item__label">Issued Full</div>
-                  <div className="gcdms-kv-item__value tabular-nums">
-                    {selectedRow.issuedFull} cylinders
-                  </div>
+        {inspectRow && (
+          <div className="gcdms-drawer__section">
+            <div className="gcdms-kv-list">
+              <div>
+                <div className="gcdms-kv-item__label">Issued</div>
+                <div className="gcdms-kv-item__value tabular-nums">
+                  {inspectRow.issued}
                 </div>
-                <div>
-                  <div className="gcdms-kv-item__label">Calculated Variance</div>
-                  <div
-                    className="gcdms-kv-item__value tabular-nums"
-                    style={{
-                      color:
-                        draftVariance === 0
-                          ? 'var(--gcdms-success-ink)'
-                          : 'var(--gcdms-danger)',
-                    }}
-                  >
-                    {draftVariance} units
-                  </div>
+              </div>
+              <div>
+                <div className="gcdms-kv-item__label">Full Delivered</div>
+                <div className="gcdms-kv-item__value tabular-nums">
+                  {inspectRow.fullDelivered}
+                </div>
+              </div>
+              <div>
+                <div className="gcdms-kv-item__label">Empty Collected</div>
+                <div className="gcdms-kv-item__value tabular-nums">
+                  {inspectRow.emptyCollected}
+                </div>
+              </div>
+              <div>
+                <div className="gcdms-kv-item__label">Remaining</div>
+                <div className="gcdms-kv-item__value tabular-nums">
+                  {Math.max(0, inspectRow.issued - inspectRow.fullDelivered)}
                 </div>
               </div>
             </div>
 
-            <div className="gcdms-drawer__section">
-              <div className="row g-3">
-                <div className="col-6">
-                  <FormField
-                    id="dc-delivered"
-                    label="Delivered"
-                    className="mb-0"
-                  >
-                    <input
-                      id="dc-delivered"
-                      type="number"
-                      min="0"
-                      max={selectedRow.issuedFull}
-                      className="form-control gcdms-control"
-                      value={reconcileDraft.deliveredCount}
-                      onChange={(e) =>
-                        setReconcileDraft((d) => ({
-                          ...d,
-                          deliveredCount: e.target.value,
-                        }))
-                      }
-                    />
-                  </FormField>
-                </div>
-                <div className="col-6">
-                  <FormField
-                    id="dc-unsold"
-                    label="Unsold Full"
-                    className="mb-0"
-                  >
-                    <input
-                      id="dc-unsold"
-                      type="number"
-                      min="0"
-                      max={selectedRow.issuedFull}
-                      className="form-control gcdms-control"
-                      value={reconcileDraft.unsoldFull}
-                      onChange={(e) =>
-                        setReconcileDraft((d) => ({
-                          ...d,
-                          unsoldFull: e.target.value,
-                        }))
-                      }
-                    />
-                  </FormField>
-                </div>
-                <div className="col-6">
-                  <FormField
-                    id="dc-empty"
-                    label="Empty Returned"
-                    className="mb-0"
-                  >
-                    <input
-                      id="dc-empty"
-                      type="number"
-                      min="0"
-                      max={selectedRow.issuedFull}
-                      className="form-control gcdms-control"
-                      value={reconcileDraft.emptyReturned}
-                      onChange={(e) =>
-                        setReconcileDraft((d) => ({
-                          ...d,
-                          emptyReturned: e.target.value,
-                        }))
-                      }
-                    />
-                  </FormField>
-                </div>
-                <div className="col-6">
-                  <FormField
-                    id="dc-defective"
-                    label="Defective"
-                    className="mb-0"
-                  >
-                    <input
-                      id="dc-defective"
-                      type="number"
-                      min="0"
-                      max={selectedRow.issuedFull}
-                      className="form-control gcdms-control"
-                      value={reconcileDraft.defectiveReturned}
-                      onChange={(e) =>
-                        setReconcileDraft((d) => ({
-                          ...d,
-                          defectiveReturned: e.target.value,
-                        }))
-                      }
-                    />
-                  </FormField>
-                </div>
-                <div className="col-12">
-                  <FormField
-                    id="dc-notes"
-                    label="Supervisor Remarks"
-                    className="mb-0"
-                  >
-                    <textarea
-                      id="dc-notes"
-                      rows={2}
-                      className="form-control gcdms-control"
-                      value={reconcileDraft.notes}
-                      onChange={(e) =>
-                        setReconcileDraft((d) => ({
-                          ...d,
-                          notes: e.target.value,
-                        }))
-                      }
-                    />
-                  </FormField>
-                </div>
+            {inspectRow.rejectionReason && (
+              <div
+                className="mt-3 p-3 rounded-3 small"
+                style={{
+                  backgroundColor: 'var(--gcdms-danger-soft)',
+                  border: '1px solid var(--gcdms-danger)',
+                  color: 'var(--gcdms-danger-ink)',
+                }}
+              >
+                <strong>Rejection Reason:</strong>{' '}
+                {inspectRow.rejectionReason}
               </div>
-            </div>
-          </>
+            )}
+          </div>
         )}
       </DetailDrawer>
 
-      <ConfirmationDialog
-        open={Boolean(confirmState)}
+      {/* FR-W-18: Mandatory Rejection Reason Modal */}
+      <AnimatedModal
+        open={rejectModalOpen}
+        onClose={() => setRejectModalOpen(false)}
         title={
-          confirmState?.action === 'approve'
-            ? 'Approve Day Closing'
-            : 'Flag Reconciliation Variance'
+          rejectTargetIds.length > 1
+            ? `Reject ${rejectTargetIds.length} Selected Closings`
+            : 'Reject Day Closing'
         }
-        message={
-          confirmState
-            ? confirmState.action === 'approve'
-              ? `Lock closing counts for challan ${confirmState.row.id} (${confirmState.row.deliveryBoy}) and update warehouse inventory?`
-              : `Mark challan ${confirmState.row.id} with a discrepancy alert for follow-up audit?`
-            : ''
+        subtitle="Provide a clear reason for rejecting the submitted day closing."
+        size="sm"
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn-outline-secondary gcdms-btn gcdms-btn--sm"
+              onClick={() => setRejectModalOpen(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="reject-closing-form"
+              className="btn btn-danger gcdms-btn gcdms-btn--sm"
+            >
+              Confirm Reject
+            </button>
+          </>
         }
-        confirmLabel={
-          confirmState?.action === 'approve' ? 'Approve & Lock' : 'Flag Variance'
-        }
-        tone={confirmState?.action === 'approve' ? 'primary' : 'danger'}
-        loading={processing}
-        onCancel={() => setConfirmState(null)}
-        onConfirm={handleConfirmAction}
-      />
+      >
+        <form id="reject-closing-form" onSubmit={handleConfirmReject} noValidate>
+          <FormField
+            id="dc-rejection-reason"
+            label="Rejection Reason"
+            required
+            error={rejectionError}
+            className="mb-0"
+          >
+            <textarea
+              id="dc-rejection-reason"
+              rows={3}
+              className={`form-control gcdms-control ${
+                rejectionError ? 'is-invalid' : ''
+              }`}
+              placeholder="e.g. Empty cylinder count mismatch or missing customer remark..."
+              value={rejectionReason}
+              onChange={(e) => {
+                setRejectionReason(e.target.value);
+                if (rejectionError) setRejectionError('');
+              }}
+            />
+          </FormField>
+        </form>
+      </AnimatedModal>
     </>
   );
 }

@@ -1,7 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
-  Building2,
-  CheckCircle2,
   Edit3,
   Eye,
   Mail,
@@ -9,10 +7,8 @@ import {
   Phone,
   Plus,
   Power,
-  Users,
 } from 'lucide-react';
 import ModernPageHeader from '../components/layout/ModernPageHeader';
-import AnimatedKpiCard from '../components/common/AnimatedKpiCard';
 import InteractiveDataTable from '../components/common/InteractiveDataTable';
 import StatusBadge from '../components/common/StatusBadge';
 import DetailDrawer from '../components/common/DetailDrawer';
@@ -389,47 +385,6 @@ export default function AgenciesPage() {
           </Tooltip>
         }
       />
-
-      <div className="row g-3 mb-4">
-        <div className="col-12 col-md-4">
-          <AnimatedKpiCard
-            index={0}
-            label="Total Registered Agencies"
-            value={counts.all}
-            delta={`${counts.active} active`}
-            deltaTone="lime"
-            hint="Multi-zone partners"
-            icon={Building2}
-            tone="lime"
-            surface="blue"
-          />
-        </div>
-        <div className="col-12 col-md-4">
-          <AnimatedKpiCard
-            index={1}
-            label="Active Agencies"
-            value={counts.active}
-            delta={`${counts.inactive} inactive`}
-            deltaTone="success"
-            hint="Eligible for user creation"
-            icon={CheckCircle2}
-            tone="success"
-          />
-        </div>
-        <div className="col-12 col-md-4">
-          <AnimatedKpiCard
-            index={2}
-            label="Agency-Linked Users"
-            value={counts.linkedUsers}
-            delta="Live association"
-            deltaTone="info"
-            hint="Across all agencies"
-            icon={Users}
-            tone="tint"
-            surface="tint"
-          />
-        </div>
-      </div>
 
       <InteractiveDataTable
         title="Registered Gas Agencies"

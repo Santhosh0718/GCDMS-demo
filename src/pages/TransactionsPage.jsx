@@ -1,178 +1,371 @@
 import { useMemo, useState } from 'react';
 import {
-  ArrowDownLeft,
-  ArrowLeftRight,
-  ArrowUpRight,
-  Download,
-  Eye,
+  Filter,
   RefreshCw,
-  ShieldAlert,
+  RotateCcw,
+  Search,
+  SearchX,
+  X,
 } from 'lucide-react';
 import Tooltip from '../components/common/Tooltip';
 import ModernPageHeader from '../components/layout/ModernPageHeader';
-import AnimatedKpiCard from '../components/common/AnimatedKpiCard';
 import InteractiveDataTable from '../components/common/InteractiveDataTable';
 import StatusBadge from '../components/common/StatusBadge';
 import DetailDrawer from '../components/common/DetailDrawer';
+import FormField from '../components/common/FormField';
 import { useToast } from '../context/toastStore';
-import { INITIAL_TRANSACTIONS } from '../data/mockGcdmsData';
 
-const TX_TABS = [
-  { key: 'all', label: 'All Ledger' },
-  { key: 'allocation', label: 'Allocations' },
-  { key: 'return', label: 'Empty Returns' },
-  { key: 'refill', label: 'Plant Refills' },
-  { key: 'other', label: 'Defective & Adj.' },
+/**
+ * Configurable Balance Check equations referenced in the GCDMS SRS.
+ * Keep configurable here until the final business rule is confirmed:
+ * - 'delivered_plus_full_returned': Issued = Delivered + Full Returned
+ * - 'delivered_plus_empty_and_full_returned': Issued = Delivered + Empty Returned + Full Returned (Product Functions)
+ */
+const BALANCE_CHECK_RULES = {
+  delivered_plus_full_returned: {
+    label: 'Issued = Delivered + Full Returned',
+    evaluate: (tx) => tx.issued === tx.delivered + tx.fullReturned,
+  },
+  delivered_plus_empty_and_full_returned: {
+    label: 'Issued = Delivered + Empty Returned + Full Returned',
+    evaluate: (tx) =>
+      tx.issued === tx.delivered + tx.emptyReturned + tx.fullReturned,
+  },
+};
+
+const ACTIVE_BALANCE_RULE_KEY = 'delivered_plus_full_returned';
+
+function evaluateBalanceCheck(tx, ruleKey = ACTIVE_BALANCE_RULE_KEY) {
+  const rule =
+    BALANCE_CHECK_RULES[ruleKey] ||
+    BALANCE_CHECK_RULES.delivered_plus_full_returned;
+  const passed = Boolean(rule.evaluate(tx));
+  return {
+    passed,
+    status: passed ? 'passed' : 'mismatch',
+    label: passed ? 'Passed' : 'Mismatch',
+    ruleLabel: rule.label,
+  };
+}
+
+const DELIVERY_BOYS = [
+  { id: 'DB-101', name: 'Ramesh Sharma' },
+  { id: 'DB-102', name: 'Suresh Verma' },
+  { id: 'DB-103', name: 'Vikram Patel' },
+  { id: 'DB-104', name: 'Anil Nair' },
+  { id: 'DB-105', name: 'Mahesh Yadav' },
+  { id: 'DB-106', name: 'Deepak Joshi' },
 ];
+
+const INITIAL_TRANSACTION_SUMMARIES = [
+  {
+    id: 'TXS-201',
+    date: '2026-12-02',
+    deliveryBoyId: 'DB-101',
+    deliveryBoy: 'Ramesh Sharma',
+    issued: 42,
+    delivered: 38,
+    emptyReturned: 38,
+    fullReturned: 4,
+  },
+  {
+    id: 'TXS-202',
+    date: '2026-12-02',
+    deliveryBoyId: 'DB-102',
+    deliveryBoy: 'Suresh Verma',
+    issued: 28,
+    delivered: 28,
+    emptyReturned: 28,
+    fullReturned: 0,
+  },
+  {
+    id: 'TXS-203',
+    date: '2026-12-02',
+    deliveryBoyId: 'DB-104',
+    deliveryBoy: 'Anil Nair',
+    issued: 24,
+    delivered: 19,
+    emptyReturned: 18,
+    fullReturned: 3,
+  },
+  {
+    id: 'TXS-204',
+    date: '2026-12-02',
+    deliveryBoyId: 'DB-105',
+    deliveryBoy: 'Mahesh Yadav',
+    issued: 40,
+    delivered: 40,
+    emptyReturned: 40,
+    fullReturned: 0,
+  },
+  {
+    id: 'TXS-205',
+    date: '2026-12-01',
+    deliveryBoyId: 'DB-103',
+    deliveryBoy: 'Vikram Patel',
+    issued: 36,
+    delivered: 32,
+    emptyReturned: 31,
+    fullReturned: 4,
+  },
+  {
+    id: 'TXS-206',
+    date: '2026-12-01',
+    deliveryBoyId: 'DB-106',
+    deliveryBoy: 'Deepak Joshi',
+    issued: 30,
+    delivered: 27,
+    emptyReturned: 25,
+    fullReturned: 3,
+  },
+  {
+    id: 'TXS-207',
+    date: '2026-11-30',
+    deliveryBoyId: 'DB-101',
+    deliveryBoy: 'Ramesh Sharma',
+    issued: 46,
+    delivered: 43,
+    emptyReturned: 41,
+    fullReturned: 3,
+  },
+  {
+    id: 'TXS-208',
+    date: '2026-11-30',
+    deliveryBoyId: 'DB-103',
+    deliveryBoy: 'Vikram Patel',
+    issued: 36,
+    delivered: 29,
+    emptyReturned: 27,
+    fullReturned: 5,
+  },
+  {
+    id: 'TXS-209',
+    date: '2026-11-29',
+    deliveryBoyId: 'DB-105',
+    deliveryBoy: 'Mahesh Yadav',
+    issued: 44,
+    delivered: 42,
+    emptyReturned: 40,
+    fullReturned: 2,
+  },
+  {
+    id: 'TXS-210',
+    date: '2026-11-29',
+    deliveryBoyId: 'DB-102',
+    deliveryBoy: 'Suresh Verma',
+    issued: 34,
+    delivered: 32,
+    emptyReturned: 31,
+    fullReturned: 2,
+  },
+  {
+    id: 'TXS-211',
+    date: '2026-11-28',
+    deliveryBoyId: 'DB-104',
+    deliveryBoy: 'Anil Nair',
+    issued: 28,
+    delivered: 24,
+    emptyReturned: 22,
+    fullReturned: 4,
+  },
+  {
+    id: 'TXS-212',
+    date: '2026-11-28',
+    deliveryBoyId: 'DB-106',
+    deliveryBoy: 'Deepak Joshi',
+    issued: 32,
+    delivered: 29,
+    emptyReturned: 27,
+    fullReturned: 3,
+  },
+];
+
+const EMPTY_FILTERS = {
+  fromDate: '',
+  toDate: '',
+  deliveryBoyId: 'all',
+  searchQuery: '',
+};
+
+function formatDisplayDate(isoDate) {
+  if (!isoDate) return '-';
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(dt);
+}
+
+function validateDateRange(fromDate, toDate) {
+  const errors = {};
+  if (fromDate && toDate && fromDate > toDate) {
+    errors.fromDate = 'From Date must not be later than To Date.';
+    errors.toDate = 'To Date must not be earlier than From Date.';
+  }
+  return errors;
+}
 
 export default function TransactionsPage() {
   const { showToast } = useToast();
-  const [typeFilter, setTypeFilter] = useState('all');
-  const [skuFilter, setSkuFilter] = useState('all');
-  const [selectedTx, setSelectedTx] = useState(null);
+  const [draftFilters, setDraftFilters] = useState(EMPTY_FILTERS);
+  const [appliedFilters, setAppliedFilters] = useState(EMPTY_FILTERS);
+  const [dateErrors, setDateErrors] = useState({});
+  const [selectedRow, setSelectedRow] = useState(null);
 
-  const skuOptions = useMemo(
-    () => Array.from(new Set(INITIAL_TRANSACTIONS.map((tx) => tx.sku))),
+  const enrichedTransactions = useMemo(
+    () =>
+      INITIAL_TRANSACTION_SUMMARIES.map((tx) => {
+        const balance = evaluateBalanceCheck(tx);
+        return {
+          ...tx,
+          balancePassed: balance.passed,
+          balanceStatus: balance.status,
+          balanceLabel: balance.label,
+          balanceRuleLabel: balance.ruleLabel,
+        };
+      }),
     [],
   );
 
-  const summary = useMemo(() => {
-    const inward = INITIAL_TRANSACTIONS.filter((tx) => tx.quantity > 0).reduce(
-      (sum, tx) => sum + tx.quantity,
-      0,
+  const filteredTransactions = useMemo(() => {
+    const query = appliedFilters.searchQuery.trim().toLowerCase();
+    return enrichedTransactions.filter((row) => {
+      if (appliedFilters.fromDate && row.date < appliedFilters.fromDate) {
+        return false;
+      }
+      if (appliedFilters.toDate && row.date > appliedFilters.toDate) {
+        return false;
+      }
+      if (
+        appliedFilters.deliveryBoyId !== 'all' &&
+        row.deliveryBoyId !== appliedFilters.deliveryBoyId
+      ) {
+        return false;
+      }
+      if (query && !row.deliveryBoy.toLowerCase().includes(query)) {
+        return false;
+      }
+      return true;
+    });
+  }, [enrichedTransactions, appliedFilters]);
+
+  const hasActiveFilters = Boolean(
+    appliedFilters.fromDate ||
+    appliedFilters.toDate ||
+    appliedFilters.deliveryBoyId !== 'all' ||
+    appliedFilters.searchQuery.trim(),
+  );
+
+  const hasDraftInput = Boolean(
+    draftFilters.fromDate ||
+    draftFilters.toDate ||
+    draftFilters.deliveryBoyId !== 'all' ||
+    draftFilters.searchQuery.trim(),
+  );
+
+  const handleDateChange = (field, value) => {
+    const next = { ...draftFilters, [field]: value };
+    setDraftFilters(next);
+    setDateErrors(validateDateRange(next.fromDate, next.toDate));
+  };
+
+  const handleApplyFilter = (event) => {
+    event.preventDefault();
+    const errors = validateDateRange(
+      draftFilters.fromDate,
+      draftFilters.toDate,
     );
-    const flags = INITIAL_TRANSACTIONS.filter(
-      (tx) => tx.type === 'defective' || tx.type === 'adjustment',
-    ).length;
-    return {
-      total: INITIAL_TRANSACTIONS.length,
-      inward,
-      flags,
-    };
-  }, []);
+    setDateErrors(errors);
 
-  const filteredTx = useMemo(() => {
-    return INITIAL_TRANSACTIONS.filter((tx) => {
-      const matchesType =
-        typeFilter === 'all'
-          ? true
-          : typeFilter === 'other'
-            ? tx.type === 'defective' || tx.type === 'adjustment'
-            : tx.type === typeFilter;
-      const matchesSku = skuFilter === 'all' ? true : tx.sku === skuFilter;
-      return matchesType && matchesSku;
-    });
-  }, [typeFilter, skuFilter]);
+    if (Object.keys(errors).length > 0) {
+      showToast({
+        type: 'error',
+        title: 'Invalid Date Range',
+        message: 'From Date must not be later than To Date.',
+      });
+      return;
+    }
 
-  const handleExport = () => {
-    showToast({
-      type: 'success',
-      title: 'Audit Ledger Exported',
-      message: `Prepared CSV snapshot of ${filteredTx.length} cylinder transactions.`,
-    });
+    setAppliedFilters({ ...draftFilters });
+  };
+
+  const handleResetFilters = () => {
+    setDraftFilters(EMPTY_FILTERS);
+    setAppliedFilters(EMPTY_FILTERS);
+    setDateErrors({});
+    setSelectedRow(null);
   };
 
   const columns = useMemo(
     () => [
       {
-        key: 'id',
-        label: 'Tx ID',
+        key: 'date',
+        label: 'Date',
         sortable: true,
-        minWidth: '105px',
+        minWidth: '130px',
         render: (val) => (
-          <span
-            className="font-mono-code fw-semibold px-2 py-1 rounded-2"
-            style={{
-              backgroundColor: 'var(--gcdms-surface-subtle)',
-              color: 'var(--gcdms-primary)',
-            }}
-          >
+          <span className="fw-semibold tabular-nums">
+            {formatDisplayDate(val)}
+          </span>
+        ),
+      },
+      {
+        key: 'deliveryBoy',
+        label: 'Delivery Boy',
+        sortable: true,
+        minWidth: '175px',
+        render: (val) => (
+          <span className="fw-semibold" style={{ color: 'var(--gcdms-ink)' }}>
             {val}
           </span>
         ),
       },
       {
-        key: 'timestamp',
-        label: 'Timestamp',
-        sortable: true,
-        minWidth: '155px',
-        render: (val) => (
-          <span className="tabular-nums text-secondary">{val}</span>
-        ),
-      },
-      {
-        key: 'typeLabel',
-        label: 'Movement',
-        sortable: true,
-        minWidth: '180px',
-        render: (val, row) => (
-          <div>
-            <div className="fw-semibold">{val}</div>
-            <div
-              style={{
-                fontSize: 'var(--gcdms-text-xs)',
-                color: 'var(--gcdms-ink-secondary)',
-              }}
-            >
-              Ref: <span className="font-mono-code">{row.reference}</span>
-            </div>
-          </div>
-        ),
-      },
-      { key: 'sku', label: 'Cylinder SKU', sortable: true, minWidth: '150px' },
-      { key: 'actor', label: 'Handled By', sortable: true, minWidth: '140px' },
-      {
-        key: 'quantity',
-        label: 'Net Qty',
+        key: 'issued',
+        label: 'Full Cylinders Issued',
         align: 'right',
         numeric: true,
         sortable: true,
-        minWidth: '105px',
-        render: (val) => (
-          <span
-            className="fw-bold d-inline-flex align-items-center gap-1"
-            style={{
-              color:
-                val >= 0
-                  ? 'var(--gcdms-success-ink)'
-                  : 'var(--gcdms-ink)',
-            }}
-          >
-            {val >= 0 ? (
-              <ArrowDownLeft size={14} aria-hidden="true" />
-            ) : (
-              <ArrowUpRight size={14} aria-hidden="true" />
-            )}
-            <span>{val >= 0 ? `+${val}` : val}</span>
-          </span>
-        ),
+        minWidth: '165px',
+        render: (val) => <span className="fw-semibold">{val}</span>,
       },
       {
-        key: 'status',
-        label: 'Status',
-        sortable: true,
-        minWidth: '130px',
-        render: (val) => <StatusBadge status={val} />,
-      },
-      {
-        key: 'actions',
-        label: 'Actions',
+        key: 'delivered',
+        label: 'Full Cylinders Delivered',
         align: 'right',
-        width: '80px',
+        numeric: true,
+        sortable: true,
+        minWidth: '175px',
+      },
+      {
+        key: 'emptyReturned',
+        label: 'Empty Cylinders Returned',
+        align: 'right',
+        numeric: true,
+        sortable: true,
+        minWidth: '185px',
+      },
+      {
+        key: 'fullReturned',
+        label: 'Full Cylinders Returned',
+        align: 'right',
+        numeric: true,
+        sortable: true,
+        minWidth: '175px',
+      },
+      {
+        key: 'balanceStatus',
+        label: 'Balance Check',
+        sortable: true,
+        minWidth: '140px',
         render: (_, row) => (
-          <Tooltip content={`Inspect audit log ${row.id}`}>
-            <button
-              type="button"
-              className="btn btn-sm btn-outline-secondary gcdms-btn gcdms-btn--sm gcdms-btn--icon"
-              aria-label={`Inspect transaction ${row.id}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                setSelectedTx(row);
-              }}
-            >
-              <Eye size={15} />
-            </button>
-          </Tooltip>
+          <StatusBadge
+            tone={row.balancePassed ? 'success' : 'danger'}
+            label={row.balanceLabel}
+          />
         ),
       },
     ],
@@ -182,197 +375,282 @@ export default function TransactionsPage() {
   return (
     <>
       <ModernPageHeader
-        eyebrow="Stock Audit Trail"
-        title="Cylinder Transactions"
-        subtitle="Audit-ready movement ledger covering plant refills, route allocations, empty recoveries, and adjustments."
+        eyebrow="Cylinder Movement Overview"
+        title="Cylinder Transactions Summary"
+        subtitle="Review issued, delivered, empty returned, and full returned cylinder counts with balance reconciliation status."
         actions={
-          <div className="d-flex flex-wrap align-items-center gap-2">
-            <Tooltip content="Refresh transaction ledger">
-              <button
-                type="button"
-                className="btn btn-outline-secondary gcdms-btn gcdms-btn--sm gcdms-btn--icon"
-                aria-label="Refresh ledger"
-                onClick={() =>
-                  showToast({
-                    type: 'info',
-                    title: 'Ledger Synced',
-                    message: 'Latest warehouse movements loaded.',
-                  })
-                }
-              >
-                <RefreshCw size={15} aria-hidden="true" />
-              </button>
-            </Tooltip>
-            <Tooltip
-              content={
-                filteredTx.length === 0
-                  ? 'No transactions match current filters'
-                  : `Download CSV of ${filteredTx.length} filtered rows`
+          <Tooltip content="Refresh transaction summary">
+            <button
+              type="button"
+              className="btn btn-outline-secondary gcdms-btn gcdms-btn--sm gcdms-btn--icon"
+              aria-label="Refresh summary"
+              onClick={() =>
+                showToast({
+                  type: 'info',
+                  title: 'Summary Refreshed',
+                  message: 'Displayed mock transaction records reloaded.',
+                })
               }
             >
-              <button
-                type="button"
-                className="btn btn-outline-primary gcdms-btn gcdms-btn--sm"
-                disabled={filteredTx.length === 0}
-                onClick={handleExport}
-              >
-                <Download size={15} aria-hidden="true" />
-                <span>Export Ledger CSV</span>
-              </button>
-            </Tooltip>
-          </div>
+              <RefreshCw size={15} aria-hidden="true" />
+            </button>
+          </Tooltip>
         }
       />
 
-      <div className="row g-3 mb-4">
-        <div className="col-12 col-md-4">
-          <AnimatedKpiCard
-            index={0}
-            label="Logged Ledger Entries"
-            value={summary.total}
-            delta="100% immutable"
-            deltaTone="lime"
-            hint="Last 48 hours"
-            icon={ArrowLeftRight}
-            tone="lime"
-            surface="blue"
-          />
-        </div>
-        <div className="col-12 col-md-4">
-          <AnimatedKpiCard
-            index={1}
-            label="Inward Stock Movements"
-            value={`+${summary.inward}`}
-            delta="Refills & empties"
-            deltaTone="success"
-            hint="Units received into depot"
-            icon={ArrowDownLeft}
-            tone="success"
-          />
-        </div>
-        <div className="col-12 col-md-4">
-          <AnimatedKpiCard
-            index={2}
-            label="Holds & Adjustments"
-            value={summary.flags}
-            delta="Audit tagged"
-            deltaTone="warning"
-            hint="Defective / discrepancy"
-            icon={ShieldAlert}
-            tone="warning"
-            surface="tint"
-          />
+      {/* Search and Filter Section */}
+      <div className="gcdms-card mb-4">
+        <div className="gcdms-card__body py-3">
+          <form onSubmit={handleApplyFilter} noValidate>
+            <div className="row g-3 align-items-start">
+              <div className="col-12 col-sm-6 col-lg-3">
+                <FormField
+                  id="tx-from-date"
+                  label="From Date"
+                  error={dateErrors.fromDate}
+                  className="mb-0"
+                >
+                  <input
+                    id="tx-from-date"
+                    type="date"
+                    max={draftFilters.toDate || undefined}
+                    className={`form-control gcdms-control ${dateErrors.fromDate ? 'is-invalid' : ''
+                      }`}
+                    value={draftFilters.fromDate}
+                    onChange={(e) =>
+                      handleDateChange('fromDate', e.target.value)
+                    }
+                  />
+                </FormField>
+              </div>
+
+              <div className="col-12 col-sm-6 col-lg-3">
+                <FormField
+                  id="tx-to-date"
+                  label="To Date"
+                  error={dateErrors.toDate}
+                  className="mb-0"
+                >
+                  <input
+                    id="tx-to-date"
+                    type="date"
+                    min={draftFilters.fromDate || undefined}
+                    className={`form-control gcdms-control ${dateErrors.toDate ? 'is-invalid' : ''
+                      }`}
+                    value={draftFilters.toDate}
+                    onChange={(e) => handleDateChange('toDate', e.target.value)}
+                  />
+                </FormField>
+              </div>
+
+              <div className="col-12 col-sm-6 col-lg-3">
+                <FormField
+                  id="tx-delivery-boy"
+                  label="Delivery Boy"
+                  className="mb-0"
+                >
+                  <select
+                    id="tx-delivery-boy"
+                    className="form-select gcdms-control"
+                    value={draftFilters.deliveryBoyId}
+                    onChange={(e) =>
+                      setDraftFilters((prev) => ({
+                        ...prev,
+                        deliveryBoyId: e.target.value,
+                      }))
+                    }
+                  >
+                    <option value="all">All Delivery Boys</option>
+                    {DELIVERY_BOYS.map((boy) => (
+                      <option key={boy.id} value={boy.id}>
+                        {boy.name}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+              </div>
+
+              <div className="col-12 col-sm-6 col-lg-3">
+                <FormField id="tx-search" label="Search" className="mb-0">
+                  <div className="gcdms-search-wrap">
+                    <Search
+                      size={16}
+                      className="gcdms-search-wrap__icon"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="tx-search"
+                      type="search"
+                      className="form-control gcdms-control gcdms-search-wrap__input"
+                      placeholder="Search delivery boy name..."
+                      aria-label="Search by delivery boy name"
+                      value={draftFilters.searchQuery}
+                      onChange={(e) =>
+                        setDraftFilters((prev) => ({
+                          ...prev,
+                          searchQuery: e.target.value,
+                        }))
+                      }
+                    />
+                    {draftFilters.searchQuery && (
+                      <Tooltip content="Clear search" placement="top">
+                        <button
+                          type="button"
+                          className="gcdms-search-wrap__clear"
+                          aria-label="Clear search"
+                          onClick={() =>
+                            setDraftFilters((prev) => ({
+                              ...prev,
+                              searchQuery: '',
+                            }))
+                          }
+                        >
+                          <X size={13} />
+                        </button>
+                      </Tooltip>
+                    )}
+                  </div>
+                </FormField>
+              </div>
+            </div>
+
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-3 border-top">
+              <div className="small text-secondary tabular-nums">
+                Showing <strong>{filteredTransactions.length}</strong> of{' '}
+                <strong>{enrichedTransactions.length}</strong> transaction
+                records
+              </div>
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary gcdms-btn gcdms-btn--sm"
+                  disabled={!hasActiveFilters && !hasDraftInput}
+                  onClick={handleResetFilters}
+                >
+                  <RotateCcw size={14} aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary gcdms-btn gcdms-btn--sm"
+                >
+                  <Filter size={14} aria-hidden="true" />
+                  <span>Apply Filter</span>
+                </button>
+              </div>
+            </div>
+          </form>
         </div>
       </div>
 
+      {/* Transaction Summary Cards */}
+
+
+      {/* Transaction Summary Grid */}
       <InteractiveDataTable
-        title="Cylinder Movement Ledger"
-        subtitle="Filter by movement type or SKU and click any row for full audit metadata."
+        title="Transaction Breakdown"
+        subtitle="Filtered cylinder counts per delivery boy and date with balance check status."
         columns={columns}
-        data={filteredTx}
-        selectedRowKey={selectedTx?.id}
-        searchable
-        searchPlaceholder="Search Tx ID, reference, actor, or remarks..."
-        searchKeys={['id', 'typeLabel', 'sku', 'actor', 'reference', 'remarks']}
-        pageSize={6}
-        hasActiveFilters={typeFilter !== 'all' || skuFilter !== 'all'}
-        onResetFilters={() => {
-          setTypeFilter('all');
-          setSkuFilter('all');
-        }}
+        data={filteredTransactions}
+        selectedRowKey={selectedRow?.id}
+        pageSize={8}
+        hasActiveFilters={hasActiveFilters}
+        onResetFilters={handleResetFilters}
+        emptyIcon={SearchX}
+        emptyTitle="No matching transaction records"
+        emptyMessage="No cylinder transactions match the selected date range, delivery boy, or search text."
+        emptyAction={
+          hasActiveFilters ? (
+            <button
+              type="button"
+              className="btn btn-outline-primary gcdms-btn gcdms-btn--sm"
+              onClick={handleResetFilters}
+            >
+              <RotateCcw size={14} aria-hidden="true" />
+              <span>Reset Filters</span>
+            </button>
+          ) : null
+        }
         onRefresh={() =>
           showToast({
             type: 'info',
-            title: 'Ledger Synced',
-            message: 'Latest warehouse movements loaded.',
+            title: 'Summary Refreshed',
+            message: 'Displayed mock transaction records reloaded.',
           })
         }
-        onExport={handleExport}
-        exportLabel="Export CSV"
-        onRowClick={(row) => setSelectedTx(row)}
-        filterSection={
-          <div className="d-flex flex-wrap align-items-center gap-2">
-            <div className="gcdms-tabs" role="tablist" aria-label="Movement type">
-              {TX_TABS.map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={typeFilter === tab.key}
-                  className={`gcdms-tab-btn ${
-                    typeFilter === tab.key ? 'is-active' : ''
-                  }`}
-                  onClick={() => setTypeFilter(tab.key)}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <select
-              aria-label="Filter by SKU"
-              className="form-select gcdms-control gcdms-control--sm"
-              style={{ width: 'auto', minWidth: 170 }}
-              value={skuFilter}
-              onChange={(e) => setSkuFilter(e.target.value)}
-            >
-              <option value="all">All Cylinder SKUs</option>
-              {skuOptions.map((sku) => (
-                <option key={sku} value={sku}>
-                  {sku}
-                </option>
-              ))}
-            </select>
-          </div>
-        }
+        onRowClick={(row) => setSelectedRow(row)}
       />
 
       <DetailDrawer
-        open={Boolean(selectedTx)}
-        onClose={() => setSelectedTx(null)}
-        title={selectedTx ? `Transaction ${selectedTx.id}` : 'Transaction'}
+        open={Boolean(selectedRow)}
+        onClose={() => setSelectedRow(null)}
+        title={selectedRow ? selectedRow.deliveryBoy : 'Transaction Summary'}
         subtitle={
-          selectedTx
-            ? `${selectedTx.typeLabel} · ${selectedTx.timestamp}`
-            : undefined
+          selectedRow ? formatDisplayDate(selectedRow.date) : undefined
         }
         headerExtra={
-          selectedTx ? <StatusBadge status={selectedTx.status} /> : null
+          selectedRow ? (
+            <StatusBadge
+              tone={selectedRow.balancePassed ? 'success' : 'danger'}
+              label={selectedRow.balanceLabel}
+            />
+          ) : null
         }
         footer={
           <button
             type="button"
             className="btn btn-outline-secondary gcdms-btn gcdms-btn--sm"
-            onClick={() => setSelectedTx(null)}
+            onClick={() => setSelectedRow(null)}
           >
             Close
           </button>
         }
       >
-        {selectedTx && (
+        {selectedRow && (
           <div className="gcdms-drawer__section">
             <div className="gcdms-kv-list mb-3">
               <div>
-                <div className="gcdms-kv-item__label">Cylinder SKU</div>
-                <div className="gcdms-kv-item__value">{selectedTx.sku}</div>
-              </div>
-              <div>
-                <div className="gcdms-kv-item__label">Quantity Delta</div>
+                <div className="gcdms-kv-item__label">Date</div>
                 <div className="gcdms-kv-item__value tabular-nums">
-                  {selectedTx.quantity >= 0
-                    ? `+${selectedTx.quantity}`
-                    : selectedTx.quantity}{' '}
-                  units
+                  {formatDisplayDate(selectedRow.date)}
                 </div>
               </div>
               <div>
-                <div className="gcdms-kv-item__label">Handled By</div>
-                <div className="gcdms-kv-item__value">{selectedTx.actor}</div>
+                <div className="gcdms-kv-item__label">Delivery Boy</div>
+                <div className="gcdms-kv-item__value">
+                  {selectedRow.deliveryBoy}
+                </div>
               </div>
               <div>
-                <div className="gcdms-kv-item__label">Source Reference</div>
-                <div className="gcdms-kv-item__value font-mono-code">
-                  {selectedTx.reference}
+                <div className="gcdms-kv-item__label">
+                  Full Cylinders Issued
+                </div>
+                <div className="gcdms-kv-item__value tabular-nums">
+                  {selectedRow.issued}
+                </div>
+              </div>
+              <div>
+                <div className="gcdms-kv-item__label">
+                  Full Cylinders Delivered
+                </div>
+                <div className="gcdms-kv-item__value tabular-nums">
+                  {selectedRow.delivered}
+                </div>
+              </div>
+              <div>
+                <div className="gcdms-kv-item__label">
+                  Empty Cylinders Returned
+                </div>
+                <div className="gcdms-kv-item__value tabular-nums">
+                  {selectedRow.emptyReturned}
+                </div>
+              </div>
+              <div>
+                <div className="gcdms-kv-item__label">
+                  Full Cylinders Returned
+                </div>
+                <div className="gcdms-kv-item__value tabular-nums">
+                  {selectedRow.fullReturned}
                 </div>
               </div>
             </div>
@@ -383,7 +661,12 @@ export default function TransactionsPage() {
                 border: '1px solid var(--gcdms-border)',
               }}
             >
-              <strong>Audit Remarks:</strong> {selectedTx.remarks}
+              <strong>Balance Check ({selectedRow.balanceLabel}):</strong>{' '}
+              Evaluated using configurable rule{' '}
+              <span className="font-mono-code">
+                {selectedRow.balanceRuleLabel}
+              </span>
+              .
             </div>
           </div>
         )}
