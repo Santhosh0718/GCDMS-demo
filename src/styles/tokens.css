@@ -1,0 +1,167 @@
+/* ==========================================================================
+   GCDMS Brand Design System Tokens
+   Brand Foundation:
+   - Primary Blue:  #0251B0
+   - Lime Accent:   #D1FF42
+   - Background:    #E6EDEF
+   Typography: Inter (Primary UI) + JetBrains Mono (IDs / Codes / Plates)
+   Bootstrap 5 CSS custom property overrides — zero Tailwind.
+   ========================================================================== */
+
+:root {
+  /* Typography */
+  --gcdms-font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  --gcdms-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo,
+    Monaco, Consolas, monospace;
+
+  /* Standardized Type Scale */
+  --gcdms-text-xs: 0.75rem;      /* 12px - secondary meta */
+  --gcdms-text-sm: 0.8125rem;    /* 13px - labels, grid headers */
+  --gcdms-text-base: 0.875rem;   /* 14px - table cells, buttons, inputs */
+  --gcdms-text-md: 0.9375rem;    /* 15px - body copy */
+  --gcdms-text-lg: 1.0625rem;    /* 17px - card / section headings */
+  --gcdms-text-xl: 1.25rem;      /* 20px - major section headings */
+  --gcdms-text-2xl: 1.5rem;      /* 24px - page headings */
+  --gcdms-text-display: clamp(1.375rem, 1.25rem + 0.5vw, 1.625rem);
+  --gcdms-text-kpi: clamp(1.65rem, 1.45rem + 0.65vw, 2rem);
+
+  /* Spacing Scale (4px base step) */
+  --gcdms-space-1: 0.25rem;  /* 4px */
+  --gcdms-space-2: 0.5rem;   /* 8px */
+  --gcdms-space-3: 0.75rem;  /* 12px */
+  --gcdms-space-4: 1rem;     /* 16px */
+  --gcdms-space-5: 1.25rem;  /* 20px */
+  --gcdms-space-6: 1.5rem;   /* 24px */
+  --gcdms-space-8: 2rem;     /* 32px */
+
+  /* Brand Foundation Colours */
+  --gcdms-brand-blue: #0251B0;
+  --gcdms-brand-blue-dark: #013E8A;
+  --gcdms-brand-blue-deep: #072959;
+  --gcdms-brand-blue-light: #1567CC;
+  --gcdms-brand-blue-soft: #E5EFFB;
+  --gcdms-brand-lime: #D1FF42;
+  --gcdms-brand-lime-hover: #C2F22E;
+  --gcdms-brand-lime-soft: #F2FFCC;
+  --gcdms-brand-tint: #EEF4F8;
+  --gcdms-brand-tint-border: #C7D7E8;
+
+  /* Operational Canvas & Surfaces */
+  --gcdms-bg: #E6EDEF;
+  --gcdms-surface: #FFFFFF;
+  --gcdms-surface-subtle: #F4F7F9;
+  --gcdms-surface-hover: #EEF4FB;
+  --gcdms-surface-active: #E2ECF9;
+
+  /* Borders & Dividers */
+  --gcdms-border: #D6E0E5;
+  --gcdms-border-subtle: #E8EEF2;
+  --gcdms-border-strong: #B8C8D1;
+
+  /* Kendo-Inspired Data Grid Colour System */
+  --gcdms-grid-bg: #FFFFFF;
+  --gcdms-grid-toolbar-bg: #F8FAFB;
+  --gcdms-grid-header-bg: #F1F5F8;
+  --gcdms-grid-header-text: #172B3A;
+  --gcdms-grid-row-bg: #FFFFFF;
+  --gcdms-grid-row-alt: #F9FBFD;
+  --gcdms-grid-row-hover: #EEF4FB;
+  --gcdms-grid-row-selected: #E2ECF9;
+  --gcdms-grid-border: #D6E0E5;
+  --gcdms-grid-cell-divider: #E9EFF3;
+  --gcdms-grid-text: #172B3A;
+  --gcdms-grid-text-secondary: #64748B;
+
+  /* Text Ink Hierarchy */
+  --gcdms-ink: #172B3A;
+  --gcdms-ink-secondary: #64748B;
+  --gcdms-ink-muted: #7C8B9E;
+
+  /* Primary Blue Sidebar Navigation Rail */
+  --gcdms-rail-bg: #0251B0;
+  --gcdms-rail-surface: rgba(255, 255, 255, 0.1);
+  --gcdms-rail-hover: rgba(255, 255, 255, 0.14);
+  --gcdms-rail-active: #D1FF42;
+  --gcdms-rail-active-ink: #172B3A;
+  --gcdms-rail-border: rgba(255, 255, 255, 0.16);
+  --gcdms-rail-text: #E2ECFA;
+  --gcdms-rail-text-strong: #FFFFFF;
+  --gcdms-rail-muted: #B6CCF0;
+
+  /* Primary & Semantic Colours */
+  --gcdms-primary: #0251B0;
+  --gcdms-primary-hover: #01408D;
+  --gcdms-primary-soft: #E5EFFB;
+  --gcdms-primary-ink: #024291;
+
+  --gcdms-success: #16865B;
+  --gcdms-success-soft: #E6F5EE;
+  --gcdms-success-ink: #106443;
+
+  --gcdms-warning: #E9A23B;
+  --gcdms-warning-soft: #FEF4E4;
+  --gcdms-warning-ink: #8C580B;
+
+  --gcdms-danger: #DC4545;
+  --gcdms-danger-soft: #FDECEC;
+  --gcdms-danger-ink: #A32424;
+
+  --gcdms-info: #0284C7;
+  --gcdms-info-soft: #E6F4FC;
+  --gcdms-info-ink: #035E8F;
+
+  --gcdms-neutral: #64748B;
+  --gcdms-neutral-soft: #EFF3F6;
+  --gcdms-neutral-ink: #475569;
+
+  /* Layout Dimensions & Control Sizing */
+  --gcdms-sidebar-width: 264px;
+  --gcdms-sidebar-collapsed-width: 78px;
+  --gcdms-topbar-height: 64px;
+  --gcdms-container-max: 1460px;
+  --gcdms-control-sm: 36px;
+  --gcdms-control-md: 40px;
+  --gcdms-control-lg: 46px;
+
+  /* Radii & Subtle Elevation */
+  --gcdms-radius-sm: 8px;
+  --gcdms-radius-md: 10px;
+  --gcdms-radius-lg: 14px;
+  --gcdms-radius-xl: 18px;
+  --gcdms-radius-pill: 999px;
+
+  --gcdms-shadow-card: 0 1px 3px rgba(23, 43, 58, 0.05),
+    0 6px 18px rgba(2, 81, 176, 0.04);
+  --gcdms-shadow-card-hover: 0 6px 16px rgba(23, 43, 58, 0.07),
+    0 12px 26px rgba(2, 81, 176, 0.08);
+  --gcdms-shadow-dropdown: 0 12px 28px rgba(23, 43, 58, 0.14);
+  --gcdms-focus-ring: 0 0 0 3px rgba(2, 81, 176, 0.22);
+
+  /* Z-index layers */
+  --gcdms-z-topbar: 1010;
+  --gcdms-z-sidebar: 1020;
+  --gcdms-z-dropdown: 1030;
+  --gcdms-z-drawer: 1045;
+  --gcdms-z-modal: 1055;
+  --gcdms-z-toast: 1080;
+  --gcdms-z-tooltip: 1090;
+
+  /* Bootstrap 5 Variable Overrides */
+  --bs-font-sans-serif: var(--gcdms-font-sans);
+  --bs-body-font-family: var(--gcdms-font-sans);
+  --bs-body-font-size: var(--gcdms-text-base);
+  --bs-body-color: var(--gcdms-ink);
+  --bs-body-bg: var(--gcdms-bg);
+  --bs-border-color: var(--gcdms-border);
+  --bs-secondary-color: var(--gcdms-ink-secondary);
+  --bs-primary: var(--gcdms-primary);
+  --bs-primary-rgb: 2, 81, 176;
+  --bs-success: var(--gcdms-success);
+  --bs-warning: var(--gcdms-warning);
+  --bs-danger: var(--gcdms-danger);
+  --bs-info: var(--gcdms-info);
+  --bs-border-radius: var(--gcdms-radius-md);
+  --bs-border-radius-sm: var(--gcdms-radius-sm);
+  --bs-border-radius-lg: var(--gcdms-radius-lg);
+}
